@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 using Project.Core;
 using Project.Gameplay.Items;
 
@@ -12,18 +13,24 @@ namespace Project.UI
 
         [Header("Et Pisirme")]
         [SerializeField] private Button cookMeatButton;
-        [SerializeField] private Text cookMeatButtonText;
+        [SerializeField] private TMP_Text cookMeatButtonText;
 
         [Header("Su Kaynatma")]
         [SerializeField] private Button boilWaterButton;
-        [SerializeField] private Text boilWaterButtonText;
+        [SerializeField] private TMP_Text boilWaterButtonText;
 
         [Header("Odun Ekle")]
         [SerializeField] private Button addWoodButton;
-        [SerializeField] private Text addWoodButtonText;
+        [SerializeField] private TMP_Text addWoodButtonText;
 
         [Header("Durum")]
-        [SerializeField] private Text statusText;
+        [SerializeField] private TMP_Text statusText;
+
+        [Header("Ilerleme Cubugu")]
+        [Tooltip("Pisirme/kaynatma surerken gorunur, bos zamanda gizlenir.")]
+        [SerializeField] private GameObject progressBarRoot;
+        [Tooltip("Image Type = Filled, Fill Method = Horizontal, Fill Origin = Left olmali.")]
+        [SerializeField] private Image progressBarFill;
 
         [Header("Kapat")]
         [SerializeField] private Button closeButton;
@@ -42,6 +49,7 @@ namespace Project.UI
             closeButton.onClick.AddListener(Close);
 
             if (panelRoot != null) panelRoot.SetActive(false);
+            if (progressBarRoot != null) progressBarRoot.SetActive(false);
         }
 
         private void Update()
@@ -103,6 +111,24 @@ namespace Project.UI
                 statusText.gameObject.SetActive(status != null);
                 if (status != null) statusText.text = status;
             }
+
+            RefreshProgressBar(busy);
+        }
+
+        private void RefreshProgressBar(bool busy)
+        {
+            if (progressBarRoot != null)
+            {
+                progressBarRoot.SetActive(busy);
+            }
+
+            if (!busy || progressBarFill == null) return;
+
+            float progress = _currentCampfire.IsCooking
+                ? _currentCampfire.CookProgress01
+                : _currentCampfire.BoilProgress01;
+
+            progressBarFill.fillAmount = progress;
         }
 
         private void OnCookMeatPressed()

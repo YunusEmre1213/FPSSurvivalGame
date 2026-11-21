@@ -42,11 +42,24 @@ namespace Project.Gameplay.Items
         private float _fuelRemaining;
         private bool _isCooking;
         private bool _isBoiling;
+        private float _cookElapsed;
+        private float _boilElapsed;
         private EquipmentController _playerEquipment;
         private GameObject _boilingBucketVisualInstance;
 
         public bool IsLit => _fuelRemaining > 0f;
         public bool IsBusy => _isCooking || _isBoiling;
+
+        /// <summary>Su an pisirme mi yapiliyor? Panelin ilerleme cubugu hangi
+        /// sureyi (cookDuration/boilDuration) baz alacagini bunlardan anlar.</summary>
+        public bool IsCooking => _isCooking;
+        public bool IsBoiling => _isBoiling;
+
+        /// <summary>Pisirme ilerlemesi, 0 (yeni basladi) ile 1 (bitti) arasinda.</summary>
+        public float CookProgress01 => cookDuration > 0f ? Mathf.Clamp01(_cookElapsed / cookDuration) : 0f;
+
+        /// <summary>Kaynatma ilerlemesi, 0 (yeni basladi) ile 1 (bitti) arasinda.</summary>
+        public float BoilProgress01 => boilDuration > 0f ? Mathf.Clamp01(_boilElapsed / boilDuration) : 0f;
 
         public string InteractionPrompt
         {
@@ -215,21 +228,22 @@ namespace Project.Gameplay.Items
         private IEnumerator CookMeat()
         {
             _isCooking = true;
+            _cookElapsed = 0f;
             Debug.Log("[CampfireInteractable] Et pisirilmeye baslandi.");
 
-            float elapsed = 0f;
-            while (elapsed < cookDuration)
+            while (_cookElapsed < cookDuration)
             {
                 if (!IsLit)
                 {
                     var inv = ServiceLocator.Instance.Get<IItemInventoryService>();
                     inv.AddItem(rawMeatItem, 1);
                     _isCooking = false;
+                    _cookElapsed = 0f;
                     Debug.Log("[CampfireInteractable] Ates sondu, pisirme yarida kaldi - et geri verildi.");
                     yield break;
                 }
 
-                elapsed += Time.deltaTime;
+                _cookElapsed += Time.deltaTime;
                 yield return null;
             }
 
@@ -237,6 +251,7 @@ namespace Project.Gameplay.Items
             inventory.AddItem(cookedMeatItem, 1);
 
             _isCooking = false;
+            _cookElapsed = 0f;
             Debug.Log("[CampfireInteractable] Et pisti! Envantere eklendi.");
         }
 
@@ -256,21 +271,22 @@ namespace Project.Gameplay.Items
         private IEnumerator BoilBucket(EquipmentController boilingPlayer)
         {
             _isBoiling = true;
+            _boilElapsed = 0f;
             Debug.Log("[CampfireInteractable] Kova atese kondu, su kaynatiliyor.");
 
-            float elapsed = 0f;
-            while (elapsed < boilDuration)
+            while (_boilElapsed < boilDuration)
             {
                 if (!IsLit)
                 {
                     DespawnBoilingBucketVisual();
                     boilingPlayer.ShowEquippedBucketAfterBoiling();
                     _isBoiling = false;
+                    _boilElapsed = 0f;
                     Debug.Log("[CampfireInteractable] Ates sondu, kaynatma yarida kaldi - kova dolu haliyle geri verildi.");
                     yield break;
                 }
 
-                elapsed += Time.deltaTime;
+                _boilElapsed += Time.deltaTime;
                 yield return null;
             }
 
@@ -282,6 +298,7 @@ namespace Project.Gameplay.Items
             inventory.AddItem(cleanWaterItem, bottlesPerBucket);
 
             _isBoiling = false;
+            _boilElapsed = 0f;
             Debug.Log($"[CampfireInteractable] Su kaynadi! Envantere {bottlesPerBucket}x {cleanWaterItem.itemName} eklendi.");
         }
 
