@@ -41,6 +41,7 @@ namespace Project.Gameplay.Player
         public bool EquipAxePressedThisFrame => Input.GetKeyDown(KeyCode.Alpha3);
 
         public bool EquipBucketPressedThisFrame => Input.GetKeyDown(KeyCode.Alpha4);
+        public bool JournalPressedThisFrame => Input.GetKeyDown(KeyCode.J);
 
         private void Awake()
         {

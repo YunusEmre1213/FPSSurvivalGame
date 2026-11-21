@@ -20,5 +20,6 @@ namespace Project.Gameplay.Player
         bool EquipFlashlightPressedThisFrame { get; }
         bool EquipAxePressedThisFrame { get; }
         bool EquipBucketPressedThisFrame { get; }
+        bool JournalPressedThisFrame { get; }
     }
 }

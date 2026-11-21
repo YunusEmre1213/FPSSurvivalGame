@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Project.Core;
 using Project.Data;
 using Project.Gameplay.Enemies;
@@ -12,6 +13,47 @@ namespace Project.Systems
             ActiveMission != null && _objectiveIndex < ActiveMission.objectives.Count
                 ? ActiveMission.objectives[_objectiveIndex]
                 : null;
+
+        private readonly List<MissionData> _completedMissions = new List<MissionData>();
+        public IReadOnlyList<MissionData> CompletedMissions => _completedMissions;
+
+        public int ObjectiveProgress
+        {
+            get
+            {
+                var objective = CurrentObjective;
+                if (objective == null) return 0;
+
+                switch (objective.type)
+                {
+                    case ObjectiveType.CollectItem:
+                        return ServiceLocator.Instance.Get<IItemInventoryService>().GetItemCount(objective.requiredItem);
+                    case ObjectiveType.KillEnemies:
+                        return _killCount;
+                    default:
+                        return 0;
+                }
+            }
+        }
+
+        public int ObjectiveTarget
+        {
+            get
+            {
+                var objective = CurrentObjective;
+                if (objective == null) return 0;
+
+                switch (objective.type)
+                {
+                    case ObjectiveType.CollectItem:
+                        return objective.requiredAmount;
+                    case ObjectiveType.KillEnemies:
+                        return objective.requiredKillCount;
+                    default:
+                        return 1;
+                }
+            }
+        }
 
         private int _objectiveIndex;
         private int _killCount;
@@ -37,6 +79,7 @@ namespace Project.Systems
             _killCount = 0;
 
             UnityEngine.Debug.Log($"[MissionService] Gorev basladi: {mission.missionName}");
+            EventBus.Publish(new MissionStartedEvent(mission));
             EventBus.Publish(new ObjectiveChangedEvent(CurrentObjective));
 
             TryCompleteCollectObjective();
@@ -91,12 +134,20 @@ namespace Project.Systems
             if (_objectiveIndex >= ActiveMission.objectives.Count)
             {
                 UnityEngine.Debug.Log($"[MissionService] GOREV TAMAMLANDI: {ActiveMission.missionName}");
+                _completedMissions.Add(ActiveMission);
                 EventBus.Publish(new MissionCompletedEvent(ActiveMission));
+
+                var next = ActiveMission.nextMission;
+                if (next != null)
+                {
+                    StartMission(next);
+                }
+
                 return;
             }
 
             EventBus.Publish(new ObjectiveChangedEvent(CurrentObjective));
-            TryCompleteCollectObjective(); 
+            TryCompleteCollectObjective();
         }
     }
 }
