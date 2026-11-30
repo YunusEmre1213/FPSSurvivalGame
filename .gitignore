@@ -56,3 +56,6 @@ crashlytics-build.properties
 # ===== Addressables build =====
 /[Aa]ssets/[Aa]ddressable[Aa]ssets[Dd]ata/*/*BuildLayout.txt
 /[Aa]ssets/[Aa]ddressable[Aa]ssets[Dd]ata/*.log
+
+/Assets/_ThirdParty/
+/Assets/_ThirdParty.meta
