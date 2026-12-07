@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c61dab458389014cadbe876eb835d66, type: 3}
+  m_Name: Mission_02
+  m_EditorClassIdentifier: MobilFPS::Project.Data.MissionData
+  missionId: 
+  missionName: s
+  description: "Kamp stoklar\u0131 erimi\u015F. Yak\u0131nlardaki k\xF6yde h\xE2l\xE2
+    kullan\u0131labilir bir \u015Feyler kalm\u0131\u015F olmal\u0131 \u2014 ama orada
+    neden kimse yok, bunu d\xFC\u015F\xFCnmemeye \xE7al\u0131\u015F."
+  objectives: []
+  nextMission: {fileID: 0}

@@ -45,8 +45,8 @@ namespace Project.Gameplay.Enemies
         [Tooltip("Gece sabit, kalabalik suru boyutu (arastirmaya gore orta boy av icin ~4 civari).")]
         [SerializeField] private int wolfNightCount = 4;
 
-        [Header("Zorluk olcekleme")]
-        [Tooltip("Her tamamlanan gece basina stat artis orani. 0.12 = gece basina %12 daha guclu.")]
+        [Header("Zorluk olcekleme (ADAPT karar servisi baglanana kadar / baglanamazsa YEDEK formul)")]
+        [Tooltip("Her tamamlanan gece basina stat artis orani. 0.12 = gece basina %12 daha guclu. ADAPT servisinden henuz karar gelmediyse (oyunun ilk Dusk'indan once, ya da servis hic ayakta degilse) bu formul kullanilir.")]
         [SerializeField] private float difficultyScalePerNight = 0.12f;
 
         [Header("Performans testi")]
@@ -63,14 +63,26 @@ namespace Project.Gameplay.Enemies
         private readonly List<GameObject> _activeEnemies = new List<GameObject>();
         private readonly Dictionary<GameObject, GameObject> _instanceSourcePrefab = new Dictionary<GameObject, GameObject>();
 
+        // ADAPT karar servisinden (adapt_server.py) en son alinan zorluk carpani.
+        // PlayerBehaviorWindowTracker her Dusk basinda bir karar isteyip
+        // DifficultyAdjustedEvent olarak yayinliyor - biz burada onu yakalayip
+        // saklýyoruz. Henuz hic karar gelmediyse (oyunun ilk Dusk'indan once,
+        // ya da adapt_server.py hic calismiyorsa) _hasAdaptiveMultiplier false
+        // kalir ve asagidaki eski difficultyScalePerNight formulu kullanilir -
+        // yani ADAPT servisi kapaliyken de oyun eskisi gibi calismaya devam eder.
+        private bool _hasAdaptiveMultiplier;
+        private float _adaptiveDifficultyMultiplier = 1f;
+
         private void OnEnable()
         {
             EventBus.Subscribe<DayNightPhaseChangedEvent>(OnPhaseChanged);
+            EventBus.Subscribe<DifficultyAdjustedEvent>(OnDifficultyAdjusted);
         }
 
         private void OnDisable()
         {
             EventBus.Unsubscribe<DayNightPhaseChangedEvent>(OnPhaseChanged);
+            EventBus.Unsubscribe<DifficultyAdjustedEvent>(OnDifficultyAdjusted);
         }
 
         private void Start()
@@ -90,6 +102,13 @@ namespace Project.Gameplay.Enemies
         private void OnPhaseChanged(DayNightPhaseChangedEvent evt)
         {
             SpawnForPhase(evt.NewPhase);
+        }
+
+        private void OnDifficultyAdjusted(DifficultyAdjustedEvent evt)
+        {
+            _adaptiveDifficultyMultiplier = evt.NewMultiplier;
+            _hasAdaptiveMultiplier = true;
+            Debug.Log($"[EnemySpawner] ADAPT karar servisinden yeni zorluk carpani alindi: {evt.NewMultiplier:F2}x ({evt.Reasoning}) - bir sonraki spawn'dan itibaren kullanilacak.");
         }
 
         private void SpawnForPhase(DayNightPhase phase)
@@ -119,10 +138,14 @@ namespace Project.Gameplay.Enemies
             };
 
             var dayNightService = ServiceLocator.Instance.Get<IDayNightService>();
-            float difficultyMultiplier = 1f + (dayNightService.NightsSurvived * difficultyScalePerNight);
+
+            // ADAPT servisinden karar geldiyse onu kullan, gelmediyse (henuz
+            // ilk Dusk gecilmedi ya da servis kapali) eski sabit formule don.
+            float baseDifficultyMultiplier = 1f + (dayNightService.NightsSurvived * difficultyScalePerNight);
+            float difficultyMultiplier = _hasAdaptiveMultiplier ? _adaptiveDifficultyMultiplier : baseDifficultyMultiplier;
 
             Debug.Log($"[EnemySpawner] Faz: {phase} - {oncuCount} oncu, {suruCount} suru, {eliteCount} elit, {wolfCount} kurt spawn ediliyor. " +
-                      $"(Zorluk carpani: {difficultyMultiplier:F2}x, {dayNightService.NightsSurvived}. gece tamamlandi)");
+                      $"(Zorluk carpani: {difficultyMultiplier:F2}x [{(_hasAdaptiveMultiplier ? "ADAPT" : "sabit formul")}], {dayNightService.NightsSurvived}. gece tamamlandi)");
 
             EventBus.Publish(new EnemyWaveSpawnedEvent(phase, oncuCount, suruCount, eliteCount, wolfCount, difficultyMultiplier, dayNightService.NightsSurvived));
 

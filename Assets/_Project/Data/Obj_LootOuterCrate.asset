@@ -13,7 +13,8 @@ MonoBehaviour:
   m_Name: Obj_LootOuterCrate
   m_EditorClassIdentifier: Assembly-CSharp::Project.Data.ObjectiveData
   objectiveId: 
-  description: "D\u0131\u015F sekt\xF6rdeki sand\u0131\u011F\u0131 ya\u011Fmala"
+  description: "Kamp d\u0131\u015F\u0131nda biri -ya da bir \u015Fey- az \xF6nce
+    buradan ge\xE7mi\u015F. B\u0131rakt\u0131klar\u0131n\u0131 al."
   type: 2
   requiredItem: {fileID: 0}
   requiredAmount: 1

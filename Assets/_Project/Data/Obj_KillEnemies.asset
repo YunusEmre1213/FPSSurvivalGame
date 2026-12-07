@@ -13,9 +13,10 @@ MonoBehaviour:
   m_Name: Obj_KillEnemies
   m_EditorClassIdentifier: Assembly-CSharp::Project.Data.ObjectiveData
   objectiveId: 
-  description: "2 d\xFC\u015Fman \xF6ld\xFCr"
+  description: "Kamp\u0131n \xE7evresinde dolananlar\u0131 temizle. Fazla uzakla\u015Fma
+    \u2014 g\xFCn batmadan d\xF6nmen laz\u0131m."
   type: 3
   requiredItem: {fileID: 0}
   requiredAmount: 1
-  requiredKillCount: 2
+  requiredKillCount: 1
   targetId: 

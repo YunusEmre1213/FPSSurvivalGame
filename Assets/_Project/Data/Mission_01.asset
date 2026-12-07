@@ -14,9 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Project.Data.MissionData
   missionId: 
   missionName: "\u0130lk Ad\u0131mlar"
-  description: 
+  description: "Kamp ate\u015Fi s\xF6nm\xFC\u015F, \xE7evre eskisi gibi de\u011Fil.
+    Gece bast\u0131rmadan \xF6nce idare etmen gerek."
   objectives:
   - {fileID: 11400000, guid: b557ecfb556ebcf45b39d94c18dafe4b, type: 2}
   - {fileID: 11400000, guid: 2632c76dbcd406d44834e96c00e68a1a, type: 2}
-  - {fileID: 11400000, guid: feedec08f57d63248970a95e0a6553fb, type: 2}
+  - {fileID: 11400000, guid: c04d70e5ab4d854448d380084276a5f0, type: 2}
   - {fileID: 11400000, guid: 055c098209c876542988969c132b354d, type: 2}
+  nextMission: {fileID: 0}

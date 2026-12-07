@@ -13,7 +13,8 @@ MonoBehaviour:
   m_Name: Obj_CollectWood
   m_EditorClassIdentifier: Assembly-CSharp::Project.Data.ObjectiveData
   objectiveId: 
-  description: 3 odun topla
+  description: "Ate\u015Fi canl\u0131 tutacak kadar odun topla. Gece gelmeden elinin
+    alt\u0131nda olsun."
   type: 0
   requiredItem: {fileID: 11400000, guid: b39e11cf7987a764dab72c07fcb0416a, type: 2}
   requiredAmount: 3
