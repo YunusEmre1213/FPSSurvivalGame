@@ -13,9 +13,13 @@ MonoBehaviour:
   m_Name: Mission_02
   m_EditorClassIdentifier: MobilFPS::Project.Data.MissionData
   missionId: 
-  missionName: s
+  missionName: "Sessiz K\xF6y"
   description: "Kamp stoklar\u0131 erimi\u015F. Yak\u0131nlardaki k\xF6yde h\xE2l\xE2
     kullan\u0131labilir bir \u015Feyler kalm\u0131\u015F olmal\u0131 \u2014 ama orada
     neden kimse yok, bunu d\xFC\u015F\xFCnmemeye \xE7al\u0131\u015F."
-  objectives: []
+  objectives:
+  - {fileID: 11400000, guid: c2e33f4c108615045b2a63339a60691d, type: 2}
+  - {fileID: 11400000, guid: 82c9b7cc421c2b94e9f2c83def6eec38, type: 2}
+  - {fileID: 11400000, guid: 1382e9e18421da143a8257249b0f1c21, type: 2}
+  - {fileID: 11400000, guid: 055c098209c876542988969c132b354d, type: 2}
   nextMission: {fileID: 0}
