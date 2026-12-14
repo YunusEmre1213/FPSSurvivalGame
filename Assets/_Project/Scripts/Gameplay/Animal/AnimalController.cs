@@ -75,15 +75,50 @@ namespace Project.Gameplay.Animals
             }
         }
 
+        public bool IsOnNavMesh => Agent != null && Agent.enabled && Agent.isOnNavMesh;
+
         private void Start()
         {
-            _stateMachine.ChangeState(new AnimalPatrolState(this));
+            TrySnapToNavMesh();
         }
 
         private void Update()
         {
+            if (!IsOnNavMesh)
+            {
+                // Agent henuz NavMesh uzerinde degil: yakindaki NavMesh'e oturtmayi dene.
+                if (!TrySnapToNavMesh()) return;
+            }
+
+            if (_stateMachine.CurrentState == null)
+            {
+                SpawnPosition = transform.position;
+                _stateMachine.ChangeState(new AnimalPatrolState(this));
+            }
+
             _stateMachine.Update();
             UpdateAnimator();
+        }
+
+        private bool _navMeshWarningLogged;
+
+        private bool TrySnapToNavMesh()
+        {
+            if (Agent == null || !Agent.enabled) return false;
+            if (Agent.isOnNavMesh) return true;
+
+            if (NavMesh.SamplePosition(transform.position, out var hit, 5f, NavMesh.AllAreas))
+            {
+                Agent.Warp(hit.position);
+                if (Agent.isOnNavMesh) return true;
+            }
+
+            if (!_navMeshWarningLogged)
+            {
+                _navMeshWarningLogged = true;
+                Debug.LogWarning($"[{name}] NavMesh bulunamadi ({transform.position}). NavMesh bake edilmis mi, hayvan zeminin uzerinde mi?", this);
+            }
+            return false;
         }
 
         public void ChangeState(IAnimalState newState)
@@ -135,7 +170,7 @@ namespace Project.Gameplay.Animals
             }
 
 
-            if (!(_stateMachine.CurrentState is AnimalFleeState))
+            if (IsOnNavMesh && !(_stateMachine.CurrentState is AnimalFleeState))
             {
                 ChangeState(new AnimalFleeState(this));
             }
