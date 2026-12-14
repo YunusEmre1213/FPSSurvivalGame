@@ -45,6 +45,17 @@ namespace Project.Gameplay.Items
         {
             if (_input == null) return;
 
+            // Eller baska bir eylemle (or. sigara) mesgulken esya tuslari o eylemi bitirmeyi ister.
+            if (_handsBusy)
+            {
+                if (_input.EquipWeaponPressedThisFrame || _input.EquipFlashlightPressedThisFrame ||
+                    _input.EquipAxePressedThisFrame || _input.EquipBucketPressedThisFrame)
+                {
+                    HandsActionInterrupted?.Invoke();
+                }
+                return;
+            }
+
             if (_input.EquipWeaponPressedThisFrame && _current != EquippedItem.Weapon)
             {
                 RequestEquip(EquippedItem.Weapon);
@@ -64,6 +75,48 @@ namespace Project.Gameplay.Items
         }
 
         private Coroutine _switchRoutine;
+        private bool _handsBusy;
+
+        /// <summary>Eller mesgulken bir esya tusuna basilirsa tetiklenir (eylem kendini bitirmeli).</summary>
+        public event System.Action HandsActionInterrupted;
+        public bool HandsBusy => _handsBusy;
+
+        /// <summary>
+        /// Eldeki esyayi indirip gizler; eller baska bir eylem (sigara vb.) icin serbest kalir.
+        /// Doner deger: indirme animasyonunun suresi (bu kadar bekledikten sonra eylem baslamali). -1 = baslatilamaz.
+        /// </summary>
+        public float BeginHandsAction()
+        {
+            if (_handsBusy || _switchRoutine != null) return -1f;
+            _handsBusy = true;
+            var held = HeldItemAnimator.Active;
+            float delay = 0f;
+            if (held != null)
+            {
+                held.Unequip();
+                delay = held.UnequipDuration;
+            }
+            StartCoroutine(HideAfter(delay));
+            return delay;
+        }
+
+        private System.Collections.IEnumerator HideAfter(float delay)
+        {
+            if (delay > 0f) yield return new WaitForSeconds(delay);
+            weaponController.SetEquipped(false);
+            flashlightController.SetEquipped(false);
+            axeController.SetEquipped(false);
+            bucketController.SetEquipped(false);
+            HeldItemAnimator.Active?.SetItem(HeldItemAnimator.Item.None);
+        }
+
+        /// <summary>Eylem bitti: onceki esyayi yeniden cek.</summary>
+        public void EndHandsAction()
+        {
+            if (!_handsBusy) return;
+            _handsBusy = false;
+            ApplyEquipped();
+        }
 
         /// <summary>
         /// Esya degistirir. FP kol animasyonlari kuruluysa once eldeki esya indirilir (Unequip),
