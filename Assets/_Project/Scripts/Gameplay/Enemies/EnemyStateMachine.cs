@@ -11,6 +11,12 @@ namespace Project.Gameplay.Enemies
             CurrentState?.Enter();
         }
 
+        /// <summary>Exit cagirmadan durumu temizler (havuzdan yeniden kullanimda; agent henuz hazir olmayabilir).</summary>
+        public void Clear()
+        {
+            CurrentState = null;
+        }
+
         public void Update()
         {
             CurrentState?.Update();

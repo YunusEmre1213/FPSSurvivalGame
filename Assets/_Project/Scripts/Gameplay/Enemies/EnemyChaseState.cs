@@ -4,8 +4,12 @@ namespace Project.Gameplay.Enemies
 {
     public class EnemyChaseState : IEnemyState
     {
+        private const float RepathInterval = 0.2f;
+
         private readonly EnemyController _enemy;
         private float _timeSinceLastSeen;
+        private Vector3 _lastSeenPosition;
+        private float _repathTimer;
 
         public EnemyChaseState(EnemyController enemy)
         {
@@ -16,6 +20,8 @@ namespace Project.Gameplay.Enemies
         {
             _enemy.Agent.isStopped = false;
             _timeSinceLastSeen = 0f;
+            _repathTimer = 0f;
+            _lastSeenPosition = _enemy.Player != null ? _enemy.Player.position : _enemy.transform.position;
         }
 
         public void Update()
@@ -23,11 +29,20 @@ namespace Project.Gameplay.Enemies
             bool canSee = _enemy.CanSeePlayer();
             float distance = _enemy.DistanceToPlayer();
 
-            _timeSinceLastSeen = canSee ? 0f : _timeSinceLastSeen + Time.deltaTime;
+            if (canSee)
+            {
+                _timeSinceLastSeen = 0f;
+                _lastSeenPosition = _enemy.Player.position;
+            }
+            else
+            {
+                _timeSinceLastSeen += Time.deltaTime;
+            }
 
             if (distance > _enemy.LoseTargetRange || _timeSinceLastSeen > _enemy.SightMemoryDuration)
             {
-                _enemy.ChangeState(new EnemyInvestigateState(_enemy, _enemy.Player.position));
+                // Oyuncunun SU ANKI konumunu degil, en son GORULDUGU yeri arastir (duvar arkasindan "gormesin").
+                _enemy.ChangeState(new EnemyInvestigateState(_enemy, _lastSeenPosition));
                 return;
             }
 
@@ -37,9 +52,12 @@ namespace Project.Gameplay.Enemies
                 return;
             }
 
-            if (_enemy.Player != null)
+            // Hafiza suresi icinde son bilinen konuma kos; yolu her karede degil araliklarla guncelle.
+            _repathTimer -= Time.deltaTime;
+            if (_repathTimer <= 0f)
             {
-                _enemy.Agent.SetDestination(_enemy.Player.position);
+                _repathTimer = RepathInterval;
+                _enemy.Agent.SetDestination(canSee ? _enemy.Player.position : _lastSeenPosition);
             }
         }
 

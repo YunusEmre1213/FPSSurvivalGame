@@ -9,7 +9,7 @@ namespace Project.Gameplay.Enemies
     public class EnemyController : MonoBehaviour, IDamageable
     {
         [Header("Referanslar")]
-        [Tooltip("Sahnedeki oyuncu Transform'u. Simdilik elle atanýyor, ileride PlayerService ile otomatiklestirilebilir.")]
+        [Tooltip("Sahnedeki oyuncu Transform'u. Bos birakilirsa 'Player' tag'i ile bulunur.")]
         [SerializeField] private Transform player;
 
         [Header("Algilama - Mesafe")]
@@ -35,6 +35,10 @@ namespace Project.Gameplay.Enemies
         [Header("Hareket")]
         [SerializeField] private float patrolRadius = 6f;
         [SerializeField] private float patrolWaitTime = 2f;
+        [Tooltip("Dolasma: devriye merkezi zamanla bu yaricap icinde yer degistirir; dusman hep ayni noktada beklemez. 0 = sabit.")]
+        [SerializeField] private float roamRadius = 35f;
+        [Tooltip("Kac devriye noktasindan sonra merkez yer degistirir.")]
+        [SerializeField] private int roamEveryPatrolPoints = 3;
 
         [Header("Savas")]
         [SerializeField] private float health = 30f;
@@ -51,6 +55,12 @@ namespace Project.Gameplay.Enemies
         [SerializeField] private float fleeSafeDistance = 20f;
         [Tooltip("Kacarken normal hizin kac kati - panik hizlanmasi.")]
         [SerializeField] private float fleeSpeedMultiplier = 1.4f;
+
+        [Header("Geri cekilme (faz degisimi)")]
+        [Tooltip("Faz degisince (or. sabah olunca) cekilen dusman, oyuncudan en az bu kadar uzakta VE gorus disindaysa sessizce kaybolur.")]
+        [SerializeField] private float retreatDespawnDistance = 30f;
+        [Tooltip("Geri cekilme bu sureyi asarsa, gorus disinda oldugu ilk anda kaybolur.")]
+        [SerializeField] private float retreatMaxDuration = 45f;
 
         [Header("Olum")]
         [Tooltip("Oldukten sonra yerde ne kadar sure bekleyip (loot toplama, ceset gorme sansi icin) kaybolacagi (saniye).")]
@@ -70,7 +80,26 @@ namespace Project.Gameplay.Enemies
         public float AttackWindupTime => attackWindupTime;
         public float FleeSafeDistance => fleeSafeDistance;
         public float FleeSpeedMultiplier => fleeSpeedMultiplier;
+        public float RetreatDespawnDistance => retreatDespawnDistance;
+        public float RetreatMaxDuration => retreatMaxDuration;
         public Vector3 SpawnPosition { get; private set; }
+        public float RoamRadius => roamRadius;
+        public int RoamEveryPatrolPoints => roamEveryPatrolPoints;
+
+        /// <summary>Devriye merkezini tasir (dolasma).</summary>
+        public void MovePatrolAnchor(Vector3 newAnchor) => SpawnPosition = newAnchor;
+
+        public bool IsDead => _isDead;
+        /// <summary>Oyuncuyla bizzat ugrasiyor (kovalama/saldiri) - spawner bunu kaybettirmez/geri cekmez.</summary>
+        public bool IsEngaged => _stateMachine.CurrentState is EnemyChaseState || _stateMachine.CurrentState is EnemyAttackState;
+        public bool IsRetreating => _stateMachine.CurrentState is EnemyRetreatState;
+
+        /// <summary>
+        /// Spawner'in havuz geri donusu. Atanmissa olum/kaybolma sonrasi Destroy yerine bu cagrilir.
+        /// </summary>
+        public System.Action<EnemyController> Released;
+
+        public event System.Action OnAttackTriggered;
 
         private EnemyStateMachine _stateMachine;
         private EnemyAudioController _audioController;
@@ -79,6 +108,9 @@ namespace Project.Gameplay.Enemies
         private float _baseHealth;
         private float _baseDamage;
         private bool _isDead;
+        private bool _needsInitialState = true;
+        private bool _navMeshWarningLogged;
+        private Coroutine _deathRoutine;
 
         private void OnEnable()
         {
@@ -90,40 +122,6 @@ namespace Project.Gameplay.Enemies
         {
             EventBus.Unsubscribe<EnemyAlertEvent>(OnEnemyAlert);
             EventBus.Unsubscribe<NoiseEvent>(OnNoiseHeard);
-        }
-
-        private void OnEnemyAlert(EnemyAlertEvent evt)
-        {
-            if (evt.Source == gameObject) return;
-
-            if (_stateMachine.CurrentState is EnemyChaseState
-                || _stateMachine.CurrentState is EnemyAttackState
-                || _stateMachine.CurrentState is EnemyFleeState)
-            {
-                return;
-            }
-
-            float distance = Vector3.Distance(transform.position, evt.AlertPosition);
-            if (distance <= alertRadius)
-            {
-                ChangeState(new EnemyInvestigateState(this, evt.AlertPosition));
-            }
-        }
-
-        private void OnNoiseHeard(NoiseEvent evt)
-        {
-            if (_stateMachine.CurrentState is EnemyChaseState
-                || _stateMachine.CurrentState is EnemyAttackState
-                || _stateMachine.CurrentState is EnemyFleeState)
-            {
-                return;
-            }
-
-            float distance = Vector3.Distance(transform.position, evt.Position);
-            if (distance <= evt.Radius)
-            {
-                ChangeState(new EnemyInvestigateState(this, evt.Position));
-            }
         }
 
         private void Awake()
@@ -152,32 +150,59 @@ namespace Project.Gameplay.Enemies
             }
         }
 
-        private void Start()
+        // ------------------------------------------------------------------ uyaranlar
+
+        private bool CanReactToStimulus()
         {
-            _stateMachine.ChangeState(new EnemyPatrolState(this));
+            if (_isDead || _needsInitialState || !IsOnNavMesh) return false;
+            var s = _stateMachine.CurrentState;
+            return !(s is EnemyChaseState || s is EnemyAttackState || s is EnemyFleeState || s is EnemyRetreatState);
         }
+
+        private void OnEnemyAlert(EnemyAlertEvent evt)
+        {
+            if (evt.Source == gameObject || !CanReactToStimulus()) return;
+
+            if (Vector3.Distance(transform.position, evt.AlertPosition) <= alertRadius)
+            {
+                ChangeState(new EnemyInvestigateState(this, evt.AlertPosition));
+            }
+        }
+
+        private void OnNoiseHeard(NoiseEvent evt)
+        {
+            if (!CanReactToStimulus()) return;
+
+            if (Vector3.Distance(transform.position, evt.Position) <= evt.Radius)
+            {
+                ChangeState(new EnemyInvestigateState(this, evt.Position));
+            }
+        }
+
+        // ------------------------------------------------------------------ yasam dongusu
 
         public void ResetForPool(Vector3 spawnPosition, Quaternion spawnRotation)
         {
-            gameObject.SetActive(true);
+            if (_deathRoutine != null) { StopCoroutine(_deathRoutine); _deathRoutine = null; }
+
             transform.SetPositionAndRotation(spawnPosition, spawnRotation);
+            gameObject.SetActive(true);
             SpawnPosition = spawnPosition;
             health = _maxHealth;
             _isDead = false;
 
-            if (_collider != null)
-            {
-                _collider.enabled = true;
-            }
+            if (_collider != null) _collider.enabled = true;
 
             if (Agent != null)
             {
                 Agent.enabled = true;
                 Agent.Warp(spawnPosition);
-                Agent.isStopped = false;
             }
 
-            _stateMachine.ChangeState(new EnemyPatrolState(this));
+            // Onceki hayattan kalan durumu (saldiri/geri cekilme vb.) temizle; Update'te NavMesh dogrulanip Patrol'a gecilir.
+            _stateMachine.Clear();
+            if (Agent != null) Agent.updateRotation = true;
+            _needsInitialState = true;
         }
 
         public void ApplyDifficultyScale(float multiplier)
@@ -187,11 +212,43 @@ namespace Project.Gameplay.Enemies
             _maxHealth = health;
         }
 
+        private bool IsOnNavMesh => Agent != null && Agent.enabled && Agent.isOnNavMesh;
+
+        private bool EnsureOnNavMesh()
+        {
+            if (IsOnNavMesh) return true;
+            if (Agent == null || !Agent.enabled) return false;
+
+            if (NavMesh.SamplePosition(transform.position, out var hit, 5f, NavMesh.AllAreas))
+            {
+                Agent.Warp(hit.position);
+                if (Agent.isOnNavMesh) return true;
+            }
+
+            if (!_navMeshWarningLogged)
+            {
+                _navMeshWarningLogged = true;
+                Debug.LogWarning($"[EnemyController] {name} NavMesh uzerinde degil ({transform.position}) - NavMesh bake edilmis mi, dusman zeminin uzerinde mi?", this);
+            }
+            return false;
+        }
+
         private void Update()
         {
             if (_isDead) return;
+            if (!EnsureOnNavMesh()) return;
+
+            if (_needsInitialState)
+            {
+                _needsInitialState = false;
+                Agent.isStopped = false;
+                _stateMachine.ChangeState(new EnemyPatrolState(this));
+            }
+
             _stateMachine.Update();
         }
+
+        // ------------------------------------------------------------------ algilama
 
         public float DistanceToPlayer()
         {
@@ -213,7 +270,7 @@ namespace Project.Gameplay.Enemies
             Vector3 eyePosition = transform.position + Vector3.up * eyeHeight;
             Vector3 targetPosition = player.position + Vector3.up * 0.9f;
 
-            if (Physics.Linecast(eyePosition, targetPosition, out var hit))
+            if (Physics.Linecast(eyePosition, targetPosition, out var hit, ~0, QueryTriggerInteraction.Ignore))
             {
                 if (!hit.collider.CompareTag("Player"))
                 {
@@ -229,15 +286,37 @@ namespace Project.Gameplay.Enemies
             _stateMachine.ChangeState(newState);
         }
 
-        public event System.Action OnAttackTriggered;
+        // ------------------------------------------------------------------ spawner komutlari
+
+        /// <summary>Faz degisiminde spawner cagirir: oyuncudan uzaklas, gorus disinda kaybol.</summary>
+        public void BeginRetreat()
+        {
+            if (_isDead || IsRetreating || !IsOnNavMesh) return;
+            ChangeState(new EnemyRetreatState(this));
+        }
+
+        /// <summary>Gece avi: bos duran dusmani verilen noktayi arastirmaya gonderir.</summary>
+        public bool Hunt(Vector3 position)
+        {
+            if (!CanReactToStimulus()) return false;
+            ChangeState(new EnemyInvestigateState(this, position));
+            return true;
+        }
+
+        /// <summary>Sessizce sahneden kaldir: havuza dondur, havuz yoksa yok et.</summary>
+        public void Despawn()
+        {
+            if (Released != null) Released(this);
+            else Destroy(gameObject);
+        }
+
+        // ------------------------------------------------------------------ savas
 
         public void DealDamageToPlayer()
         {
             OnAttackTriggered?.Invoke();
             var damageable = player != null ? player.GetComponent<IDamageable>() : null;
-
             damageable?.TakeDamage(damage);
-            Debug.Log($"[EnemyController] {gameObject.name} oyuncuya {damage} hasar verdi.");
         }
 
         public void TakeDamage(float amount)
@@ -245,15 +324,15 @@ namespace Project.Gameplay.Enemies
             if (_isDead) return;
 
             health -= amount;
-            Debug.Log($"[EnemyController] {gameObject.name} {amount} hasar aldi, kalan can: {health}");
 
             if (health <= 0f)
             {
                 Die();
                 return;
             }
+
             bool alreadyFleeing = _stateMachine.CurrentState is EnemyFleeState;
-            if (!alreadyFleeing && fleeHealthThreshold > 0f && health <= _maxHealth * fleeHealthThreshold)
+            if (!alreadyFleeing && IsOnNavMesh && fleeHealthThreshold > 0f && health <= _maxHealth * fleeHealthThreshold)
             {
                 ChangeState(new EnemyFleeState(this));
             }
@@ -264,7 +343,6 @@ namespace Project.Gameplay.Enemies
             if (_isDead) return;
             _isDead = true;
 
-            Debug.Log($"[EnemyController] {gameObject.name} oldu.");
             EventBus.Publish(new EnemyDiedEvent(transform.position));
             EventBus.Publish(new EnemyKilledEvent(gameObject.name.Replace("(Clone)", "").Trim(), transform.position));
 
@@ -272,28 +350,23 @@ namespace Project.Gameplay.Enemies
 
             if (Agent != null)
             {
-                Agent.isStopped = true;
+                if (IsOnNavMesh) Agent.isStopped = true;
                 Agent.enabled = false;
             }
 
-            if (_collider != null)
-            {
-                _collider.enabled = false;
-            }
+            if (_collider != null) _collider.enabled = false;
 
             var animator = GetComponent<Animator>();
-            if (animator != null)
-            {
-                animator.SetTrigger("Death");
-            }
+            if (animator != null) animator.SetTrigger("Death");
 
-            StartCoroutine(DeathSequence());
+            _deathRoutine = StartCoroutine(DeathSequence());
         }
 
         private IEnumerator DeathSequence()
         {
             yield return new WaitForSeconds(corpseLingerDuration);
-            Destroy(gameObject);
+            _deathRoutine = null;
+            Despawn();
         }
     }
 }
