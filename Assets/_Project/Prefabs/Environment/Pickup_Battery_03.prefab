@@ -134,10 +134,10 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.25
-  m_Height: 0.280867
+  m_Radius: 0.5605596
+  m_Height: 1.1211191
   m_Direction: 1
-  m_Center: {x: 0, y: 0.005438015, z: 0}
+  m_Center: {x: -0.057023823, y: 0.0054380298, z: 0.055459853}
 --- !u!114 &1890051922151543456
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -152,6 +152,3 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Project.Gameplay.Items.WorldPickup
   item: {fileID: 11400000, guid: 7933565f0f29eff439ac6c3b137eb89f, type: 2}
   amount: 1
-  promptPrefab: {fileID: 2530959251692733504, guid: 5fcde5cf296e8944482ea7ccfa398940, type: 3}
-  promptAnchor: {fileID: 0}
-  promptHeight: 0.5

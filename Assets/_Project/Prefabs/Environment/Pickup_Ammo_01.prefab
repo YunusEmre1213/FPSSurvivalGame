@@ -111,8 +111,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1.8903506, y: 1.9067351, z: 1.8821487}
-  m_Center: {x: 0.0705185, y: 0.45336753, z: -0.14841427}
+  m_Size: {x: 3.3825564, y: 3.8164392, z: 3.7798157}
+  m_Center: {x: 0.07602791, y: 1.4082197, z: -0.14122367}
 --- !u!114 &941914894362650439
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -127,6 +127,3 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Project.Gameplay.Items.WorldPickup
   item: {fileID: 11400000, guid: 37830e95e7b1cd442a88343e6e93be16, type: 2}
   amount: 15
-  promptPrefab: {fileID: 2530959251692733504, guid: 5fcde5cf296e8944482ea7ccfa398940, type: 3}
-  promptAnchor: {fileID: 0}
-  promptHeight: 0.5
