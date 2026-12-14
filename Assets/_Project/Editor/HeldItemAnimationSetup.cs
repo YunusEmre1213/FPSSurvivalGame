@@ -147,6 +147,29 @@ public static class FPArmsBuilder
         AddAction(sm, home[1], clips["Pistol_Fire"], "ItemFire", 0.02f, true);
         AddAction(sm, home[1], clips["Pistol_Reload"], "ItemReload", 0.08f, false);
         AddAction(sm, home[2], clips["Axe_Swing"], "ItemSwing", 0.04f, false);
+
+        // Sigara: durumlara koddan (SmokingController -> PlayState) gecilir; buradan sadece cikislar.
+        bool hasSmoke = new[] { "Smoke_Light", "Smoke_Idle", "Smoke_Walk", "Smoke_Run", "Smoke_Puff", "Smoke_Finish" }.All(clips.ContainsKey);
+        if (hasSmoke)
+        {
+            var sLight = sm.AddState("Smoke_Light", new Vector3(0, 600, 0)); sLight.motion = clips["Smoke_Light"];
+            var sLoop = ctrl.CreateBlendTreeInController("Smoke", out BlendTree smokeTree, 0);
+            smokeTree.blendType = BlendTreeType.Simple1D;
+            smokeTree.blendParameter = "Speed";
+            smokeTree.useAutomaticThresholds = false;
+            smokeTree.AddChild(clips["Smoke_Idle"], 0f);
+            smokeTree.AddChild(clips["Smoke_Walk"], WalkSpeed);
+            smokeTree.AddChild(clips["Smoke_Run"], RunSpeed);
+            var sPuff = sm.AddState("Smoke_Puff", new Vector3(500, 600, 0)); sPuff.motion = clips["Smoke_Puff"];
+            var sFinish = sm.AddState("Smoke_Finish", new Vector3(750, 600, 0)); sFinish.motion = clips["Smoke_Finish"];
+            var t1 = sLight.AddTransition(sLoop); t1.hasExitTime = true; t1.exitTime = 0.97f; t1.duration = 0.1f;
+            var t2 = sPuff.AddTransition(sLoop); t2.hasExitTime = true; t2.exitTime = 0.97f; t2.duration = 0.1f;
+            var t3 = sFinish.AddTransition(start); t3.hasExitTime = true; t3.exitTime = 0.97f; t3.duration = 0.05f;
+        }
+        else
+        {
+            Debug.LogWarning("[FPArmsBuilder] FP_Arms.fbx icinde sigara klipleri yok - sigara kurulmadi.");
+        }
         EditorUtility.SetDirty(ctrl);
         AssetDatabase.SaveAssets();
 
@@ -199,6 +222,9 @@ public static class FPArmsBuilder
         heldSo.FindProperty("speedSource").objectReferenceValue = bodyAnimator;
         heldSo.ApplyModifiedPropertiesWithoutUndo();
 
+        // Sigara bileseni (Y tusu)
+        if (hasSmoke) SetupSmoking(arms);
+
         // Soketleri FP sag ele tasi
         Transform fpHand = FindDeep(arms.transform, "RightHand");
         foreach (var s in sockets)
@@ -233,6 +259,63 @@ public static class FPArmsBuilder
         Selection.activeObject = arms;
         Debug.Log($"[FPArmsBuilder] Kuruldu: {arms.name} -> {cam.name}, {sockets.Count} soket tasindi, controller: {OutController}");
         EditorUtility.DisplayDialog("FP Kollari", $"Kuruldu. {sockets.Count} esya soketi FP sag ele tasindi.\nSahneyi kaydet (Ctrl+S).", "Tamam");
+    }
+
+    // ------------------------------------------------------------------ sigara
+
+    private const string VfxDir = "Assets/_Project/Art/VFX";
+    private const string SmokeTex = VfxDir + "/T_SmokePuff.png";
+    private const string CigFbx = "Assets/_Project/Art/Models/HeldProps/Held_Cigarette.fbx";
+    private const string LighterFbx = "Assets/_Project/Art/Models/HeldProps/Held_Lighter.fbx";
+
+    private static void SetupSmoking(GameObject arms)
+    {
+        var ti = AssetImporter.GetAtPath(SmokeTex) as TextureImporter;
+        if (ti != null)
+        {
+            ti.alphaIsTransparency = true;
+            ti.wrapMode = TextureWrapMode.Clamp;
+            ti.mipmapEnabled = true;
+            ti.SaveAndReimport();
+        }
+        var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(SmokeTex);
+        var smokeMat = MakeParticleMaterial(VfxDir + "/M_Smoke.mat", tex, additive: false);
+        var flameMat = MakeParticleMaterial(VfxDir + "/M_LighterFlame.mat", tex, additive: true);
+
+        var smoking = arms.GetComponent<SmokingController>();
+        if (smoking == null) smoking = arms.AddComponent<SmokingController>();
+        var so = new SerializedObject(smoking);
+        so.FindProperty("cigarettePrefab").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>(CigFbx);
+        so.FindProperty("lighterPrefab").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>(LighterFbx);
+        so.FindProperty("smokeMaterial").objectReferenceValue = smokeMat;
+        so.FindProperty("flameMaterial").objectReferenceValue = flameMat;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        SmokingAudioSetup.Assign(smoking, onlyMissing: false);
+        if (so.FindProperty("cigarettePrefab").objectReferenceValue == null || so.FindProperty("lighterPrefab").objectReferenceValue == null)
+            Debug.LogWarning("[FPArmsBuilder] Held_Cigarette.fbx / Held_Lighter.fbx bulunamadi.");
+    }
+
+    private static Material MakeParticleMaterial(string path, Texture2D tex, bool additive)
+    {
+        var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (shader == null) { Debug.LogWarning("[FPArmsBuilder] URP Particles/Unlit shader bulunamadi."); return null; }
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        bool isNew = mat == null;
+        if (isNew) mat = new Material(shader);
+        mat.shader = shader;
+        if (tex != null) { mat.SetTexture("_BaseMap", tex); mat.mainTexture = tex; }
+        mat.SetColor("_BaseColor", Color.white);
+        mat.SetFloat("_Surface", 1f);                 // Transparent
+        mat.SetFloat("_Blend", additive ? 2f : 0f);   // 0 Alpha, 2 Additive
+        mat.SetFloat("_ZWrite", 0f);
+        mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        mat.SetFloat("_DstBlend", additive ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha);
+        mat.SetOverrideTag("RenderType", "Transparent");
+        mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        mat.renderQueue = (int)RenderQueue.Transparent;
+        if (isNew) AssetDatabase.CreateAsset(mat, path);
+        EditorUtility.SetDirty(mat);
+        return mat;
     }
 
     private static void AddAction(AnimatorStateMachine sm, AnimatorState home, AnimationClip clip, string trigger, float blendIn, bool allowRetrigger)

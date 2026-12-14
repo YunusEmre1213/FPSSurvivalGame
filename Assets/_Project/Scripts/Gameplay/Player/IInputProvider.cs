@@ -21,5 +21,7 @@ namespace Project.Gameplay.Player
         bool EquipAxePressedThisFrame { get; }
         bool EquipBucketPressedThisFrame { get; }
         bool JournalPressedThisFrame { get; }
+        /// <summary>Sigara yak / sondur (Y).</summary>
+        bool SmokePressedThisFrame { get; }
     }
 }

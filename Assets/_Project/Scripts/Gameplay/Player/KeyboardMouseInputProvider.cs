@@ -43,6 +43,8 @@ namespace Project.Gameplay.Player
         public bool EquipBucketPressedThisFrame => Input.GetKeyDown(KeyCode.Alpha4);
         public bool JournalPressedThisFrame => Input.GetKeyDown(KeyCode.J);
 
+        public bool SmokePressedThisFrame => !UIInputLock.IsLocked && Input.GetKeyDown(KeyCode.Y);
+
         private void Awake()
         {
             ActiveInput.SetProvider(this);

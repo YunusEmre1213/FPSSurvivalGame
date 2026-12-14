@@ -35,6 +35,21 @@ namespace Project.Gameplay.Player
 
         public Item Current => _current;
         public float UnequipDuration => unequipDuration;
+        public Animator Animator => _animator;
+
+        /// <summary>Kol Animator'inda bir durumu dogrudan oynatir (sigara gibi esyadan bagimsiz eylemler icin).</summary>
+        public bool PlayState(string stateName, float fadeSeconds = 0.12f)
+        {
+            if (_animator == null || _animator.runtimeAnimatorController == null) return false;
+            int hash = Animator.StringToHash(stateName);
+            if (!_animator.HasState(0, hash))
+            {
+                Debug.LogWarning($"[HeldItemAnimator] Animator'da '{stateName}' durumu yok. 'Bozulma > FP Kollari Kur' menusunu yeniden calistir.", this);
+                return false;
+            }
+            _animator.CrossFadeInFixedTime(hash, fadeSeconds, 0);
+            return true;
+        }
 
         private void Awake()
         {
