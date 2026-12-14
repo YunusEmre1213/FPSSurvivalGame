@@ -81,6 +81,7 @@ namespace Project.Gameplay.Tools
             if (axeData == null || axeData.axeModelPrefab == null || axeSocket == null) return;
 
             _axeModelInstance = Instantiate(axeData.axeModelPrefab, axeSocket);
+            HeldItemGrip.Apply(_axeModelInstance, axeSocket);
             _axeModelInstance.transform.localPosition = restPositionOffset;
             _axeModelInstance.transform.localRotation = Quaternion.Euler(restRotationOffset);
 
@@ -112,6 +113,7 @@ namespace Project.Gameplay.Tools
             _swingProgress = 0f;
 
             handPoseController?.TriggerFire();
+            HeldItemAnimator.Active?.Swing();
 
             if (audioSource != null && axeData != null && axeData.swingSound != null)
             {

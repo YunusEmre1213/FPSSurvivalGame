@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: HurdaTabanca
   m_EditorClassIdentifier: Assembly-CSharp::Project.Data.WeaponBaseData
   weaponName: Hurda Tabanca
-  weaponModelPrefab: {fileID: 7757947126742549135, guid: 5c59210965ffbcc4093fe99a29edb777, type: 3}
-  modelPositionOffset: {x: 0.082, y: -0.042, z: -0.02}
-  modelRotationOffset: {x: 357.77484, y: 66.45637, z: 65.04263}
+  weaponModelPrefab: {fileID: 919132149155446097, guid: f3079c2f11eb4300b8717a54cbb9b36c, type: 3}
+  modelPositionOffset: {x: 0, y: 0, z: 0}
+  modelRotationOffset: {x: 0, y: 0, z: 0}
   baseDamage: 23
   baseAccuracy: 0.7
   baseFireRate: 2

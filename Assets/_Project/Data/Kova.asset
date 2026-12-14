@@ -18,6 +18,6 @@ MonoBehaviour:
   description: "Sudan doldurup ate\u015Fte kaynatarak temiz su elde etmek i\xE7in
     kullan\u0131l\u0131r"
   maxStackSize: 1
-  bucketModelPrefab: {fileID: 2522204790440090214, guid: d7c5889364589de4aa9a962fe430e700, type: 3}
+  bucketModelPrefab: {fileID: 919132149155446097, guid: 1d4b867259094c25b2b6086f2c43c139, type: 3}
   fillSound: {fileID: 8300000, guid: 93d221437a66d8a45bd7f63874a39b9b, type: 3}
   emptySound: {fileID: 0}

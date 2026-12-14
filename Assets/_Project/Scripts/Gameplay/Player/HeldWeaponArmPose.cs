@@ -120,6 +120,28 @@ namespace Project.Gameplay.Player
             _pinky = FindDeep(_rightHand, "pinky_01_r");
             _pinkyMid = FindDeep(_rightHand, "pinky_02_r");
             _pinkyTip = FindDeep(_rightHand, "pinky_03_r");
+
+            // Isimle bulunamayan parmaklar icin Humanoid avatar eslemesini kullan
+            // (farkli kemik isimlendirmesine sahip karakterler, or. Bozulma_Survivor).
+            _thumb = _thumb != null ? _thumb : characterAnimator.GetBoneTransform(HumanBodyBones.RightThumbProximal);
+            _thumbMid = _thumbMid != null ? _thumbMid : characterAnimator.GetBoneTransform(HumanBodyBones.RightThumbIntermediate);
+            _thumbTip = _thumbTip != null ? _thumbTip : characterAnimator.GetBoneTransform(HumanBodyBones.RightThumbDistal);
+
+            _index = _index != null ? _index : characterAnimator.GetBoneTransform(HumanBodyBones.RightIndexProximal);
+            _indexMid = _indexMid != null ? _indexMid : characterAnimator.GetBoneTransform(HumanBodyBones.RightIndexIntermediate);
+            _indexTip = _indexTip != null ? _indexTip : characterAnimator.GetBoneTransform(HumanBodyBones.RightIndexDistal);
+
+            _middle = _middle != null ? _middle : characterAnimator.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
+            _middleMid = _middleMid != null ? _middleMid : characterAnimator.GetBoneTransform(HumanBodyBones.RightMiddleIntermediate);
+            _middleTip = _middleTip != null ? _middleTip : characterAnimator.GetBoneTransform(HumanBodyBones.RightMiddleDistal);
+
+            _ring = _ring != null ? _ring : characterAnimator.GetBoneTransform(HumanBodyBones.RightRingProximal);
+            _ringMid = _ringMid != null ? _ringMid : characterAnimator.GetBoneTransform(HumanBodyBones.RightRingIntermediate);
+            _ringTip = _ringTip != null ? _ringTip : characterAnimator.GetBoneTransform(HumanBodyBones.RightRingDistal);
+
+            _pinky = _pinky != null ? _pinky : characterAnimator.GetBoneTransform(HumanBodyBones.RightLittleProximal);
+            _pinkyMid = _pinkyMid != null ? _pinkyMid : characterAnimator.GetBoneTransform(HumanBodyBones.RightLittleIntermediate);
+            _pinkyTip = _pinkyTip != null ? _pinkyTip : characterAnimator.GetBoneTransform(HumanBodyBones.RightLittleDistal);
         }
 
         private static Transform FindDeep(Transform parent, string name)
@@ -153,6 +175,9 @@ namespace Project.Gameplay.Player
 
         private void LateUpdate()
         {
+            // Blender kol animasyonlari aktifse kollari elle bukme; Animator suruyor.
+            if (HeldItemAnimator.Active != null) return;
+
             if (_rightUpperArm == null)
             {
                 ResolveBones();

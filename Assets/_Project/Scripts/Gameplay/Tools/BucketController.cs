@@ -4,6 +4,7 @@ using Project.Gameplay.Player;
 
 namespace Project.Gameplay.Tools
 {
+    [DefaultExecutionOrder(100)] // sap mentesesi, govde egilmesinden (HeldItemAnimator) sonra calissin
     public class BucketController : MonoBehaviour
     {
         [Header("Referanslar")]
@@ -119,19 +120,59 @@ namespace Project.Gameplay.Tools
             RefreshCarryingFlag();
         }
 
+        private static Transform FindDeep(Transform parent, string name)
+        {
+            foreach (Transform child in parent)
+            {
+                if (child.name == name) return child;
+                var found = FindDeep(child, name);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        // --- Sap mentesesi: kova sapin etrafinda serbest, hep asagi sarkar ---
+        [Header("Sap Mentesesi")]
+        [Tooltip("Kovanin asagi sarkmaya ne hizla yetistigi (yuksek = daha sert).")]
+        [SerializeField] private float hingeFollowSpeed = 10f;
+        private Transform _hingePivot, _gripPoint, _gripAxis, _gripHang;
+
+        private void LateUpdate()
+        {
+            if (_bucketModelInstance == null || _hingePivot == null || _gripPoint == null || _gripAxis == null || _gripHang == null) return;
+
+            Vector3 g = _gripPoint.position;
+            Vector3 axis = (_gripAxis.position - g).normalized;
+            Vector3 current = Vector3.ProjectOnPlane(_gripHang.position - g, axis);
+            Vector3 wanted = Vector3.ProjectOnPlane(Vector3.down, axis);
+            if (current.sqrMagnitude < 1e-6f || wanted.sqrMagnitude < 1e-6f) return;
+
+            float angle = Vector3.SignedAngle(current, wanted, axis);
+            _hingePivot.RotateAround(g, axis, angle * Mathf.Clamp01(Time.deltaTime * hingeFollowSpeed));
+        }
+
         private void SpawnBucketModel()
         {
             if (_bucketModelInstance != null) Destroy(_bucketModelInstance);
             if (bucketData == null || bucketData.bucketModelPrefab == null || bucketSocket == null) return;
 
             _bucketModelInstance = Instantiate(bucketData.bucketModelPrefab, bucketSocket);
+            _hingePivot = _gripPoint = _gripAxis = _gripHang = null;
+            if (HeldItemGrip.Apply(_bucketModelInstance, bucketSocket))
+            {
+                var t = _bucketModelInstance.transform;
+                _hingePivot = FindDeep(t, HeldItemGrip.PivotName);
+                _gripPoint = FindDeep(t, HeldItemGrip.GripPointName);
+                _gripAxis = FindDeep(t, HeldItemGrip.GripAxisName);
+                _gripHang = FindDeep(t, HeldItemGrip.GripForwardName);
+            }
             _bucketModelInstance.transform.localPosition = restPositionOffset;
             _bucketModelInstance.transform.localRotation = Quaternion.Euler(restRotationOffset);
 
             _basePosition = _bucketModelInstance.transform.localPosition;
             _baseRotation = _bucketModelInstance.transform.localRotation;
 
-            var fillTransform = _bucketModelInstance.transform.Find(waterFillChildName);
+            var fillTransform = FindDeep(_bucketModelInstance.transform, waterFillChildName);
             _waterFillVisual = fillTransform;
             UpdateFillVisual();
         }

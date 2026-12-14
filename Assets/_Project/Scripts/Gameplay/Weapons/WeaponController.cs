@@ -89,6 +89,7 @@ namespace Project.Gameplay.Weapons
         private WeaponStats _stats;
         private int _currentMagazineAmmo;
         private GameObject _weaponModelInstance;
+        private bool _animationDriven;
         private Vector3 _recoilPosOffset;
         private Vector3 _recoilRotOffset;
         private Animator _weaponAnimator;
@@ -192,6 +193,10 @@ namespace Project.Gameplay.Weapons
             }
 
             _weaponModelInstance = Instantiate(baseWeapon.weaponModelPrefab, weaponSocket);
+            bool gripAligned = HeldItemGrip.Apply(_weaponModelInstance, weaponSocket);
+            // Model elin icine oturtulduysa butun hareket (geri tepme, sarjor, yurume) kol animasyonundan gelir.
+            // Not: Bu Awake'te calisir; HeldItemAnimator.Active burada henuz atanmamis olabilir, ona bakma.
+            _animationDriven = gripAligned;
             _weaponModelInstance.transform.localPosition = baseWeapon.modelPositionOffset;
             _weaponModelInstance.transform.localRotation = Quaternion.Euler(baseWeapon.modelRotationOffset);
 
@@ -207,6 +212,23 @@ namespace Project.Gameplay.Weapons
             if (_magazinePoint == null)
             {
                 Debug.LogWarning($"[WeaponController] Model icinde '{magazinePointName}' adinda bir obje bulunamadi - sarjor dusurme efekti calismayacak.");
+            }
+
+            // Blender'dan gelen modellerde nokta yonleri eksen donusumune bagli; isaretlerden yeniden kur:
+            // namlu noktasi +Z = atis yonu, sarjor noktasi +Y = kabza ekseni (yukari).
+            if (gripAligned)
+            {
+                var barrelRear = FindDeepChild(_weaponModelInstance.transform, "BarrelRear");
+                var gripPoint = FindDeepChild(_weaponModelInstance.transform, HeldItemGrip.GripPointName);
+                var gripAxis = FindDeepChild(_weaponModelInstance.transform, HeldItemGrip.GripAxisName);
+                if (barrelRear != null && gripPoint != null && gripAxis != null)
+                {
+                    Vector3 up = gripAxis.position - gripPoint.position;
+                    if (_muzzlePoint != null)
+                        _muzzlePoint.rotation = Quaternion.LookRotation(_muzzlePoint.position - barrelRear.position, up);
+                    if (_magazinePoint != null && _muzzlePoint != null)
+                        _magazinePoint.rotation = Quaternion.LookRotation(_muzzlePoint.position - barrelRear.position, up);
+                }
             }
         }
         private Transform FindDeepChild(Transform parent, string name)
@@ -243,6 +265,7 @@ namespace Project.Gameplay.Weapons
             EventBus.Publish(new AmmoChangedEvent(_currentMagazineAmmo, _stats.AmmoCapacity));
             PlaySound(reloadSound);
             PlayReloadAnimation();
+            HeldItemAnimator.Active?.Reload();
             DropMagazine();
             _reloadTimer = reloadTiltDuration;
             Debug.Log($"[WeaponController] Doldurma: +{removed} mermi, sarjor: {_currentMagazineAmmo}/{_stats.AmmoCapacity}");
@@ -264,6 +287,7 @@ namespace Project.Gameplay.Weapons
             ApplyRecoilKick();
             PlayFireAnimation();
             handPoseController?.TriggerFire();
+            HeldItemAnimator.Active?.Fire();
             SpawnMuzzleFlash();
 
             if (Random.value < _stats.MalfunctionChance)
@@ -335,6 +359,15 @@ namespace Project.Gameplay.Weapons
         private void ApplyWeaponTransform()
         {
             if (_weaponModelInstance == null) return;
+
+            if (_animationDriven)
+            {
+                // Silah ele kilitli: geri tepme, sarjor ve yurume/kosma sallanmasi kol animasyonunda.
+                // Burada ekstra kaydirma yapilirsa silah elden kopar.
+                _weaponModelInstance.transform.localPosition = baseWeapon.modelPositionOffset;
+                _weaponModelInstance.transform.localRotation = Quaternion.Euler(baseWeapon.modelRotationOffset);
+                return;
+            }
 
             _weaponModelInstance.transform.localPosition = baseWeapon.modelPositionOffset + _recoilPosOffset + _bobOffset + _reloadPosOffset;
             _weaponModelInstance.transform.localRotation = Quaternion.Euler(baseWeapon.modelRotationOffset + _recoilRotOffset + _reloadRotOffset);
