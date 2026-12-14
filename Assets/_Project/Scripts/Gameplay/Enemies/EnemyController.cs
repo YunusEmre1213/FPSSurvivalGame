@@ -356,7 +356,7 @@ namespace Project.Gameplay.Enemies
 
             if (_collider != null) _collider.enabled = false;
 
-            var animator = GetComponent<Animator>();
+            var animator = GetComponentInChildren<Animator>();
             if (animator != null) animator.SetTrigger("Death");
 
             _deathRoutine = StartCoroutine(DeathSequence());

@@ -1,4 +1,6 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
 using TMPro;
 using Project.Core;
 using Project.Data;
@@ -13,23 +15,30 @@ namespace Project.UI
         [Header("Panel")]
         [Tooltip("Panelin tamamini (arka plan + icerik) saran kok obje. Bu script'in KENDI objesi OLMAMALI - ayri bir obje olmali, yoksa kapatinca script de kendini kapatip olay dinlemeyi birakir.")]
         [SerializeField] private GameObject panelRoot;
+        [Tooltip("Icerik tasarsa kaydirma icin (opsiyonel). Panel her acildiginda en uste doner.")]
+        [SerializeField] private ScrollRect scrollRect;
 
         [Header("Aktif Gorev")]
         [SerializeField] private TMP_Text activeMissionTitleText;
-        [Tooltip("Sahnede onceden olusturulmus, sirayla dizilmis hedef satirlari. Bos/yetersiz hedef sayisinda fazlasi otomatik gizlenir.")]
+        [Tooltip("Sirayla dizilmis hedef satirlari. Hedef sayisi satirdan fazlaysa son satir kopyalanarak yenisi uretilir; fazlasi gizlenir.")]
         [SerializeField] private TMP_Text[] objectiveRows;
         [SerializeField] private TMP_Text emptyStateText;
 
         [Header("Tamamlanan Gorevler")]
-        [Tooltip("Sahnede onceden olusturulmus, sirayla dizilmis tamamlanan gorev satirlari.")]
+        [Tooltip("Sirayla dizilmis tamamlanan gorev satirlari. En yeni gorev en ustte gosterilir.")]
         [SerializeField] private TMP_Text[] completedMissionRows;
+        [Tooltip("Hic tamamlanan gorev yokken gosterilecek yazi (opsiyonel).")]
+        [SerializeField] private TMP_Text completedEmptyText;
 
         [Header("Kapat Butonu (opsiyonel)")]
-        [SerializeField] private UnityEngine.UI.Button closeButton;
+        [SerializeField] private Button closeButton;
 
         private IInputProvider _input;
         private IMissionService _missionService;
         private bool _isOpen;
+        private bool _closeRequested;
+
+        public bool IsOpen => _isOpen;
 
         private void Awake()
         {
@@ -49,8 +58,15 @@ namespace Project.UI
             }
         }
 
+        private void OnDisable()
+        {
+            // Panel acikken obje kapanirsa oyun donuk / imlec kilitli kalmasin.
+            if (_isOpen) Close();
+        }
+
         private void Update()
         {
+            if (_input == null) _input = ActiveInput.Provider;
             if (_input == null) return;
 
             if (_input.JournalPressedThisFrame)
@@ -64,6 +80,19 @@ namespace Project.UI
                     Open();
                 }
             }
+            else if (_isOpen && _input.PausePressedThisFrame)
+            {
+                // Esc ile kapat. Kapatmayi LateUpdate'e birakiyoruz: ayni karede
+                // PauseUIController kilidi acik gorup duraklatma menusunu acmasin.
+                _closeRequested = true;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (!_closeRequested) return;
+            _closeRequested = false;
+            if (_isOpen) Close();
         }
 
         private void Open()
@@ -79,11 +108,19 @@ namespace Project.UI
             UIInputLock.Lock();
 
             Refresh();
+
+            if (scrollRect != null)
+            {
+                Canvas.ForceUpdateCanvases();
+                scrollRect.verticalNormalizedPosition = 1f;
+            }
         }
 
         private void Close()
         {
+            if (!_isOpen) return;
             _isOpen = false;
+            _closeRequested = false;
 
             if (panelRoot != null)
             {
@@ -102,14 +139,18 @@ namespace Project.UI
 
             if (mission == null)
             {
-                if (activeMissionTitleText != null) activeMissionTitleText.text = "";
+                if (activeMissionTitleText != null) activeMissionTitleText.gameObject.SetActive(false);
                 if (emptyStateText != null) emptyStateText.gameObject.SetActive(true);
                 SetAllInactive(objectiveRows);
             }
             else
             {
                 if (emptyStateText != null) emptyStateText.gameObject.SetActive(false);
-                if (activeMissionTitleText != null) activeMissionTitleText.text = mission.missionName;
+                if (activeMissionTitleText != null)
+                {
+                    activeMissionTitleText.gameObject.SetActive(true);
+                    activeMissionTitleText.text = mission.missionName;
+                }
 
                 RefreshObjectiveRows(mission, missionService);
             }
@@ -119,6 +160,8 @@ namespace Project.UI
 
         private void RefreshObjectiveRows(MissionData mission, IMissionService missionService)
         {
+            int count = mission.objectives?.Count ?? 0;
+            EnsureRows(ref objectiveRows, count);
             if (objectiveRows == null) return;
 
             var currentObjective = missionService.CurrentObjective;
@@ -129,7 +172,7 @@ namespace Project.UI
                 var row = objectiveRows[i];
                 if (row == null) continue;
 
-                if (mission.objectives == null || i >= mission.objectives.Count)
+                if (i >= count)
                 {
                     row.gameObject.SetActive(false);
                     continue;
@@ -139,9 +182,11 @@ namespace Project.UI
                 var objective = mission.objectives[i];
 
                 string status;
+                string body = objective.description;
                 if (currentIndex >= 0 && i < currentIndex)
                 {
                     status = "<color=#8FB89A>✓</color>"; // tamamlandi - yosun yesili tik
+                    body = $"<color=#7B847B><s>{body}</s></color>";
                 }
                 else if (i == currentIndex)
                 {
@@ -153,18 +198,21 @@ namespace Project.UI
                 else
                 {
                     status = "<color=#7B847B>•</color>"; // henuz sira gelmedi - soluk noktali
+                    body = $"<color=#9AA39A>{body}</color>";
                 }
 
-                row.text = $"{status}  {objective.description}";
+                row.text = $"{status}  {body}";
             }
         }
 
         private void RefreshCompletedRows(IMissionService missionService)
         {
-            if (completedMissionRows == null) return;
-
             var completed = missionService.CompletedMissions;
             int count = completed?.Count ?? 0;
+
+            EnsureRows(ref completedMissionRows, count);
+            if (completedEmptyText != null) completedEmptyText.gameObject.SetActive(count == 0);
+            if (completedMissionRows == null) return;
 
             for (int i = 0; i < completedMissionRows.Length; i++)
             {
@@ -177,9 +225,30 @@ namespace Project.UI
                     continue;
                 }
 
+                // En yeni tamamlanan en ustte.
+                var mission = completed[count - 1 - i];
                 row.gameObject.SetActive(true);
-                row.text = $"<color=#8FB89A>✓</color>  {completed[i].missionName}";
+                row.text = $"<color=#8FB89A>✓</color>  {mission.missionName}";
             }
+        }
+
+        /// <summary>Gerekenden az satir varsa son satiri ayni ebeveyn altinda kopyalar.</summary>
+        private static void EnsureRows(ref TMP_Text[] rows, int needed)
+        {
+            if (rows == null || rows.Length == 0 || rows.Length >= needed) return;
+
+            TMP_Text template = null;
+            for (int i = rows.Length - 1; i >= 0 && template == null; i--) template = rows[i];
+            if (template == null) return;
+
+            var list = new List<TMP_Text>(rows);
+            while (list.Count < needed)
+            {
+                var clone = Instantiate(template, template.transform.parent);
+                clone.name = template.name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9') + list.Count;
+                list.Add(clone);
+            }
+            rows = list.ToArray();
         }
 
         private void SetAllInactive(TMP_Text[] rows)
