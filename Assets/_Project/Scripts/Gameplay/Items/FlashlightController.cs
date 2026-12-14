@@ -54,6 +54,10 @@ namespace Project.Gameplay.Items
         private bool _isEquipped;
         private GameObject _modelInstance;
         private Light _activeLight;
+        private bool _lightFollowsCamera;
+        private bool _handDriven;
+        [Tooltip("Isigin nisan aldigi en uzak mesafe (bir seye carpmazsa).")]
+        [SerializeField] private float lightAimDistance = 25f;
         private float _bobTimer;
         private float _bobAmplitude;
         private Vector3 _bobOffset;
@@ -75,12 +79,25 @@ namespace Project.Gameplay.Items
             if (flashlightSocket == null || flashlightModelPrefab == null) return;
 
             _modelInstance = Instantiate(flashlightModelPrefab, flashlightSocket);
+            bool gripAligned = HeldItemGrip.Apply(_modelInstance, flashlightSocket);
+            _handDriven = gripAligned;
             _modelInstance.transform.localPosition = modelPositionOffset;
             _modelInstance.transform.localRotation = Quaternion.Euler(modelRotationOffset);
-            _modelInstance.SetActive(false);
 
             var found = FindDeepChild(_modelInstance.transform, lightPointName);
-            _activeLight = found != null ? found.GetComponent<Light>() : fallbackLight;
+            Light light = found != null ? found.GetComponent<Light>() : null;
+
+            // Blender modelinde LightPoint sadece bos bir nokta: isigi burada olustur ve lense dogru cevir.
+            if (found != null && light == null && gripAligned)
+            {
+                var grip = FindDeepChild(_modelInstance.transform, HeldItemGrip.GripPointName);
+                if (grip != null) found.rotation = Quaternion.LookRotation(found.position - grip.position);
+                light = CreateSpotLight(found.gameObject);
+                _lightFollowsCamera = true;
+            }
+
+            _modelInstance.SetActive(false);
+            _activeLight = light != null ? light : fallbackLight;
 
             if (_activeLight == null)
             {
@@ -90,6 +107,32 @@ namespace Project.Gameplay.Items
             {
                 _activeLight.enabled = false;
             }
+        }
+
+        private Light CreateSpotLight(GameObject host)
+        {
+            var light = host.AddComponent<Light>();
+            if (fallbackLight != null)
+            {
+                light.type = fallbackLight.type;
+                light.color = fallbackLight.color;
+                light.range = fallbackLight.range;
+                light.spotAngle = fallbackLight.spotAngle;
+                light.innerSpotAngle = fallbackLight.innerSpotAngle;
+                light.shadows = fallbackLight.shadows;
+                light.cookie = fallbackLight.cookie;
+            }
+            else
+            {
+                light.type = LightType.Spot;
+                light.color = new Color(1f, 0.95f, 0.82f);
+                light.range = 30f;
+                light.spotAngle = 48f;
+                light.innerSpotAngle = 18f;
+                light.shadows = LightShadows.Soft;
+            }
+            light.intensity = maxIntensity;
+            return light;
         }
 
         private Transform FindDeepChild(Transform parent, string name)
@@ -126,6 +169,22 @@ namespace Project.Gameplay.Items
 
             UpdateBob();
             ApplyModelTransform();
+        }
+
+        private void LateUpdate()
+        {
+            // Isik lensten cikiyor ve nisangahin (ekran ortasi) gosterdigi noktaya gidiyor;
+            // el pozu ne olursa olsun isik hep bakilan yere duser.
+            if (_lightFollowsCamera && _activeLight != null && Camera.main != null)
+            {
+                Transform cam = Camera.main.transform;
+                Vector3 target = cam.position + cam.forward * lightAimDistance;
+                if (Physics.Raycast(cam.position, cam.forward, out var hit, lightAimDistance, ~0, QueryTriggerInteraction.Ignore))
+                    target = hit.point;
+                Vector3 dir = target - _activeLight.transform.position;
+                if (dir.sqrMagnitude > 0.01f)
+                    _activeLight.transform.rotation = Quaternion.LookRotation(dir, cam.up);
+            }
         }
 
         private void UpdateLightIntensity()
@@ -185,7 +244,8 @@ namespace Project.Gameplay.Items
         {
             if (_modelInstance == null) return;
 
-            _modelInstance.transform.localPosition = modelPositionOffset + _bobOffset;
+            // Fener ele kilitliyse sallanma kol animasyonundan gelir; ayrica kaydirmak feneri elden koparir.
+            _modelInstance.transform.localPosition = _handDriven ? modelPositionOffset : modelPositionOffset + _bobOffset;
         }
 
         private void SetOn(bool on)

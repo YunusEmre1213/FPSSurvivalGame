@@ -114,10 +114,13 @@ namespace Project.Gameplay.Enemies
         {
             HandleFootsteps();
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // Test tusu sadece editorde ve development build'de calisir; yayin surumunde otomatik kapali.
             if (enableForceHowlKey && Input.GetKeyDown(forceHowlKey))
             {
                 TriggerHowl(isTest: true);
             }
+#endif
         }
 
         private void HandleFootsteps()

@@ -47,13 +47,11 @@ namespace Project.Gameplay.Items
 
             if (_input.EquipWeaponPressedThisFrame && _current != EquippedItem.Weapon)
             {
-                _current = EquippedItem.Weapon;
-                ApplyEquipped();
+                RequestEquip(EquippedItem.Weapon);
             }
             else if (_input.EquipFlashlightPressedThisFrame && _current != EquippedItem.Flashlight)
             {
-                _current = EquippedItem.Flashlight;
-                ApplyEquipped();
+                RequestEquip(EquippedItem.Flashlight);
             }
             else if (_input.EquipAxePressedThisFrame && _current != EquippedItem.Axe)
             {
@@ -63,6 +61,34 @@ namespace Project.Gameplay.Items
             {
                 TryEquipBucket();
             }
+        }
+
+        private Coroutine _switchRoutine;
+
+        /// <summary>
+        /// Esya degistirir. FP kol animasyonlari kuruluysa once eldeki esya indirilir (Unequip),
+        /// indirme bitince model degisir ve yeni esya cekilir (Equip). Esya hicbir zaman aniden kaybolmaz.
+        /// </summary>
+        private void RequestEquip(EquippedItem next)
+        {
+            if (_switchRoutine != null || next == _current) return;
+            var held = HeldItemAnimator.Active;
+            if (held == null)
+            {
+                _current = next;
+                ApplyEquipped();
+                return;
+            }
+            _switchRoutine = StartCoroutine(SwitchRoutine(held, next));
+        }
+
+        private System.Collections.IEnumerator SwitchRoutine(HeldItemAnimator held, EquippedItem next)
+        {
+            held.Unequip();
+            yield return new WaitForSeconds(held.UnequipDuration);
+            _current = next;
+            ApplyEquipped();
+            _switchRoutine = null;
         }
 
         private void TryEquipAxe()
@@ -80,8 +106,7 @@ namespace Project.Gameplay.Items
                 return;
             }
 
-            _current = EquippedItem.Axe;
-            ApplyEquipped();
+            RequestEquip(EquippedItem.Axe);
         }
 
         private void TryEquipBucket()
@@ -99,8 +124,7 @@ namespace Project.Gameplay.Items
                 return;
             }
 
-            _current = EquippedItem.Bucket;
-            ApplyEquipped();
+            RequestEquip(EquippedItem.Bucket);
         }
 
         public bool TryFillEquippedBucket()
@@ -146,6 +170,20 @@ namespace Project.Gameplay.Items
 
         private void UpdateAnimatorController()
         {
+            // Blender kol animasyonlari kuruluysa controller degistirmeden sadece eldeki esyayi bildir.
+            var held = HeldItemAnimator.Active;
+            if (held != null)
+            {
+                switch (_current)
+                {
+                    case EquippedItem.Weapon: held.SetItem(HeldItemAnimator.Item.Pistol); break;
+                    case EquippedItem.Axe: held.SetItem(HeldItemAnimator.Item.Axe); break;
+                    case EquippedItem.Flashlight: held.SetItem(HeldItemAnimator.Item.Flashlight); break;
+                    case EquippedItem.Bucket: held.SetItem(HeldItemAnimator.Item.Bucket); break;
+                }
+                return;
+            }
+
             if (animator == null) return;
 
             switch (_current)
