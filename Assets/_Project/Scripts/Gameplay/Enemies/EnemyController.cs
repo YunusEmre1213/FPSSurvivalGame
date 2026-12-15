@@ -100,6 +100,8 @@ namespace Project.Gameplay.Enemies
         public System.Action<EnemyController> Released;
 
         public event System.Action OnAttackTriggered;
+        /// <summary>Saldiri hazirligi (windup) basladi. Animasyon burada baslar; hasar windup sonunda OnAttackTriggered ile gelir.</summary>
+        public event System.Action OnAttackWindupStarted;
 
         private EnemyStateMachine _stateMachine;
         private EnemyAudioController _audioController;
@@ -311,6 +313,11 @@ namespace Project.Gameplay.Enemies
         }
 
         // ------------------------------------------------------------------ savas
+
+        public void BeginAttackWindup()
+        {
+            OnAttackWindupStarted?.Invoke();
+        }
 
         public void DealDamageToPlayer()
         {
