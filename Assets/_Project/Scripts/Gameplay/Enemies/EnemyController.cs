@@ -83,11 +83,30 @@ namespace Project.Gameplay.Enemies
         public float RetreatDespawnDistance => retreatDespawnDistance;
         public float RetreatMaxDuration => retreatMaxDuration;
         public Vector3 SpawnPosition { get; private set; }
-        public float RoamRadius => roamRadius;
+        public float RoamRadius => _leashRadius > 0f ? _leashRadius * 0.6f : roamRadius;
         public int RoamEveryPatrolPoints => roamEveryPatrolPoints;
 
+        // Tasma: yuva bekcileri gibi bir yere bagli dusmanlar dolasirken bu cemberin disina cikmaz.
+        private Vector3 _leashCenter;
+        private float _leashRadius;
+
+        /// <summary>Dusmani bir merkeze baglar (radius 0 = serbest). Havuza donunce sifirlanir.</summary>
+        public void SetLeash(Vector3 center, float radius)
+        {
+            _leashCenter = center;
+            _leashRadius = radius;
+        }
+
         /// <summary>Devriye merkezini tasir (dolasma).</summary>
-        public void MovePatrolAnchor(Vector3 newAnchor) => SpawnPosition = newAnchor;
+        public void MovePatrolAnchor(Vector3 newAnchor)
+        {
+            if (_leashRadius > 0f)
+            {
+                Vector3 d = newAnchor - _leashCenter; d.y = 0f;
+                if (d.magnitude > _leashRadius) newAnchor = _leashCenter + d.normalized * _leashRadius;
+            }
+            SpawnPosition = newAnchor;
+        }
 
         public bool IsDead => _isDead;
         /// <summary>Oyuncuyla bizzat ugrasiyor (kovalama/saldiri) - spawner bunu kaybettirmez/geri cekmez.</summary>
@@ -190,6 +209,7 @@ namespace Project.Gameplay.Enemies
             transform.SetPositionAndRotation(spawnPosition, spawnRotation);
             gameObject.SetActive(true);
             SpawnPosition = spawnPosition;
+            _leashRadius = 0f;
             health = _maxHealth;
             _isDead = false;
 
