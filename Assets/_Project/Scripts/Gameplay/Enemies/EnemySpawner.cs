@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using Project.Core;
 using Project.Systems;
+using Project.Gameplay.Environment;
 
 namespace Project.Gameplay.Enemies
 {
@@ -315,6 +316,7 @@ namespace Project.Gameplay.Enemies
         {
             if (kind == Kind.Elite) return LocalTarget(Kind.Elite);
             int world = Mathf.RoundToInt(BaseWorldTarget(kind) * NightFactor());
+            world += GuardTargetFor(kind); // yuva / kontrol noktasi bekcileri (gunduz de)
             return Mathf.Max(world, LocalTarget(kind)); // en az oyuncu cevresi kadar
         }
 
@@ -400,7 +402,11 @@ namespace Project.Gameplay.Enemies
                 }
             }
 
-            // 2) Harita geneli nufus
+            // 2) Bekci bolgeleri: yuvalar, kontrol noktasi... cevrelerinde her zaman birkac dusman
+            if (alive < maxAliveTotal && TrySpawnGuard())
+                return true;
+
+            // 3) Harita geneli nufus
             if (alive >= maxAliveTotal) return false;
             int worldKind = -1, worldDeficit = 0;
             for (int k = 0; k < KindCount; k++)
@@ -412,6 +418,11 @@ namespace Project.Gameplay.Enemies
             if (worldKind < 0) return false;
 
             var wk = (Kind)worldKind;
+            if (wk == Kind.Suru && _phase != DayNightPhase.Day && TryNestWorldPosition(out var np))
+            {
+                SpawnAt(wk, np);
+                return true;
+            }
             if (TryWorldPosition(out var wp) || TryFallbackPosition(wk, out wp))
             {
                 SpawnAt(wk, wp);
@@ -497,6 +508,55 @@ namespace Project.Gameplay.Enemies
                 return true;
             }
             return false;
+        }
+
+        // ------------------------------------------------------------------ Bozulma yuvalari
+
+        private int PhaseIndex() => _phase == DayNightPhase.Day ? 0 : _phase == DayNightPhase.Dusk ? 1 : 2;
+
+        /// <summary>Bu tip icin tum bekci bolgelerinin (yuva, kontrol noktasi...) toplam hedefi.</summary>
+        private int GuardTargetFor(Kind kind)
+        {
+            int n = 0;
+            foreach (var site in EnemyGuardSites.All)
+                if (site != null && (int)site.GuardKind == (int)kind) n += site.GuardTarget(PhaseIndex());
+            return n;
+        }
+
+        /// <summary>Bekcisi eksik ilk bolgeye, oyuncunun gormedigi bir noktada bekci dogurur ve tasmaya baglar.</summary>
+        private bool TrySpawnGuard()
+        {
+            foreach (var site in EnemyGuardSites.All)
+            {
+                if (site == null) continue;
+                var kind = (Kind)(int)site.GuardKind;
+                if (PrefabFor(kind) == null || _aliveWorld[(int)kind] >= WorldTarget(kind)) continue;
+                int near = 0;
+                foreach (var e in _active)
+                    if (e != null && !e.IsDead && !e.IsRetreating && _kindOf[e] == kind && site.Contains(e.transform.position, 6f)) near++;
+                if (near >= site.GuardTarget(PhaseIndex())) continue;
+
+                for (int i = 0; i < 3; i++)
+                {
+                    if (!site.TryGetSpawnPoint(out var p)) continue;
+                    if (!IsValidSpawn(p, minSpawnDistance * 0.6f, false)) continue;
+                    SpawnAt(kind, p);
+                    var guard = _active[_active.Count - 1];
+                    if (guard != null) guard.SetLeash(site.Center, site.LeashRadius);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Gece harita geneli dogan Suru'lerin bir kismi yuvadan cikar (tasmasiz, dagilirlar).</summary>
+        private bool TryNestWorldPosition(out Vector3 position)
+        {
+            position = default;
+            if (CorruptionNest.All.Count == 0) return false;
+            var nest = CorruptionNest.All[Random.Range(0, CorruptionNest.All.Count)];
+            if (nest == null || Random.value > nest.WorldSpawnShare) return false;
+            return nest.TryGetSpawnPoint(out position) && IsValidSpawn(position, minSpawnDistance, false);
         }
 
         private bool InSafeZone(Vector3 p)

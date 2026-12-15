@@ -63,6 +63,7 @@ namespace Project.Gameplay.Enemies
                 {
                     _isWindingUp = true;
                     _windupTimer = _enemy.AttackWindupTime;
+                    _enemy.BeginAttackWindup();
                 }
                 else
                 {

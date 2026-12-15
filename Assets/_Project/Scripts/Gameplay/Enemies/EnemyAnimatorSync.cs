@@ -28,11 +28,13 @@ namespace Project.Gameplay.Enemies
         private void OnEnable()
         {
             _controller.OnAttackTriggered += HandleAttackTriggered;
+            _controller.OnAttackWindupStarted += HandleAttackWindup;
         }
 
         private void OnDisable()
         {
             _controller.OnAttackTriggered -= HandleAttackTriggered;
+            _controller.OnAttackWindupStarted -= HandleAttackWindup;
         }
 
         private void Update()
@@ -44,6 +46,13 @@ namespace Project.Gameplay.Enemies
         }
 
         private void HandleAttackTriggered()
+        {
+            // Hazirligi olan dusmanlarda (Elit) animasyon windup basinda zaten baslatildi.
+            if (_controller.AttackWindupTime > 0f) return;
+            if (animator != null) animator.SetTrigger(attackTrigger);
+        }
+
+        private void HandleAttackWindup()
         {
             if (animator != null) animator.SetTrigger(attackTrigger);
         }
