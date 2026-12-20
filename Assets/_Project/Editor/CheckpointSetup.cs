@@ -726,7 +726,7 @@ public static class CheckpointSetup
     /// URP'de calismayan (pembe) malzemeleri bulur ve URP/Lit kopyalariyla degistirir. Ucuncu parti varliklara dokunmaz:
     /// kopyalar Checkpoint/Materials/Converted altina yazilir, sadece bu kurulumdaki sahne nesnelerine atanir.
     /// </summary>
-    static void FixMaterials(GameObject root)
+    internal static void FixMaterials(GameObject root)
     {
         string dir = Art + "/Materials/Converted";
         if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(Art + "/Materials", "Converted");
