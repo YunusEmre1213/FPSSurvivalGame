@@ -36,19 +36,19 @@ namespace Project.Gameplay.Resources
         private bool _isChopped;
         private WorldChopBar _chopBar;
 
-        private void Awake()
+        // Cubuk ilk vurusta olusturulur: haritada binlerce agac var, hepsine bastan cubuk acmak gereksiz yuk.
+        private void EnsureChopBar()
         {
-            if (chopBarPrefab != null)
-            {
-                Vector3 spawnPos = barAnchor != null ? barAnchor.position : transform.position + Vector3.up * 2f;
-                GameObject barInstance = Instantiate(chopBarPrefab, spawnPos, Quaternion.identity);
-                _chopBar = barInstance.GetComponent<WorldChopBar>();
-            }
+            if (_chopBar != null || chopBarPrefab == null) return;
+            Vector3 spawnPos = barAnchor != null ? barAnchor.position : transform.position + Vector3.up * 2f;
+            GameObject barInstance = Instantiate(chopBarPrefab, spawnPos, Quaternion.identity);
+            _chopBar = barInstance.GetComponent<WorldChopBar>();
         }
 
         public void ReceiveChop(int amount)
         {
             if (_isChopped) return;
+            EnsureChopBar();
 
             _currentHits += amount;
             if (_currentHits > hitsRequired) _currentHits = hitsRequired;
