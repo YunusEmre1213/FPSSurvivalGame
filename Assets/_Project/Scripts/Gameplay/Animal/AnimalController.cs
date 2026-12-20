@@ -65,6 +65,13 @@ namespace Project.Gameplay.Animals
                 animator = GetComponent<Animator>();
             }
 
+            // Iskelet animasyonu modeli sinir kutusunun disina tasiyabiliyor; kutu guncellenmezse
+            // hayvan gorus alanindayken bile kamera tarafindan gizlenip yeniden beliriyor.
+            foreach (var smr in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                smr.updateWhenOffscreen = true;
+            }
+
             if (player == null)
             {
                 var playerObj = GameObject.FindGameObjectWithTag("Player");
