@@ -64,6 +64,8 @@ namespace Project.Systems
 
             if (skyboxBlendMaterial != null)
             {
+                // Proje dosyasindaki malzemeyi oyun sirasinda degistirmemek icin kopyasiyla calis
+                skyboxBlendMaterial = new Material(skyboxBlendMaterial);
                 RenderSettings.skybox = skyboxBlendMaterial;
                 skyboxBlendMaterial.SetTexture("_TextureA", daySkyTexture);
                 skyboxBlendMaterial.SetTexture("_TextureB", daySkyTexture);
