@@ -83,6 +83,14 @@ namespace Project.Gameplay.Weapons
         [SerializeField] private Vector3 reloadTiltPosition = new Vector3(-0.08f, -0.15f, 0f);
         [SerializeField] private Vector3 reloadTiltRotation = new Vector3(25f, 0f, -18f);
 
+        [Header("Vurus hissi")]
+        [Tooltip("Her atista kameranin yukari tekmelenmesi (derece). Kamera kendiliginden geri doner, nisan kaymaz.")]
+        [SerializeField] private float cameraKickPitch = 1.8f;
+        [Tooltip("Her atista rastgele yana tekme (derece, +/-).")]
+        [SerializeField] private float cameraKickYaw = 0.45f;
+        [Tooltip("Kursunun vurdugu canliyi geri iten kuvvet (fizikli nesneler icin).")]
+        [SerializeField] private float impactForce = 4f;
+
         private IInputProvider _input;
         private WeaponAssembly _assembly;
         private IFireStrategy _fireStrategy;
@@ -102,6 +110,8 @@ namespace Project.Gameplay.Weapons
         private Vector3 _reloadPosOffset;
         private Vector3 _reloadRotOffset;
         private bool _isEquipped = true;
+        private HitFeedback _feedback;
+        private FirstPersonController _look;
 
         private void Awake()
         {
@@ -118,6 +128,11 @@ namespace Project.Gameplay.Weapons
             _currentMagazineAmmo = 0;
 
             SpawnWeaponModel();
+
+            _feedback = GetComponent<HitFeedback>();
+            if (_feedback == null) _feedback = gameObject.AddComponent<HitFeedback>();
+            _look = GetComponentInParent<FirstPersonController>();
+            if (_look == null && fireCamera != null) _look = fireCamera.GetComponentInParent<FirstPersonController>();
 
             Debug.Log($"[WeaponController] {baseWeapon.weaponName} hazir ({fireMode}) -> {_stats}");
         }
@@ -289,6 +304,8 @@ namespace Project.Gameplay.Weapons
             handPoseController?.TriggerFire();
             HeldItemAnimator.Active?.Fire();
             SpawnMuzzleFlash();
+            _feedback?.OnFire(_muzzlePoint, fireCamera);
+            _look?.AddRecoil(cameraKickPitch * Random.Range(0.85f, 1.15f), Random.Range(-cameraKickYaw, cameraKickYaw));
 
             if (Random.value < _stats.MalfunctionChance)
             {
@@ -299,16 +316,41 @@ namespace Project.Gameplay.Weapons
             var origin = fireCamera.transform.position;
             var direction = fireCamera.transform.forward;
 
-            if (Physics.Raycast(origin, direction, out var hit, maxRange))
+            // Tetikleyici hacimler (bekci bolgeleri, etkilesim alanlari) kursunu yutmasin.
+            if (Physics.Raycast(origin, direction, out var hit, maxRange, ~0, QueryTriggerInteraction.Ignore))
             {
-                var damageable = hit.collider.GetComponent<IDamageable>();
+                var damageable = hit.collider.GetComponentInParent<IDamageable>();
                 if (damageable != null)
                 {
-                    damageable.TakeDamage(_stats.Damage);
-                    Debug.Log($"[WeaponController] Vurdu: {hit.collider.name} - {_stats.Damage} hasar");
+                    var health = damageable as IHealthState;
+                    bool wasDead = health != null && health.IsDead;
+                    var enemy = damageable as EnemyController;
+                    if (enemy != null && wasDead)
+                    {
+                        // Yerdeki ceset: hasar yok, govde kursunla sarsilir.
+                        enemy.PushCorpse(hit.point, direction);
+                        _feedback?.OnHit(hit.point, hit.normal, direction, true, false, false);
+                        return;
+                    }
+                    // Bolgesel isabet: kafa 2.5x, kol/bacak daha az; bacak topallatir.
+                    HitRegion region = enemy != null ? enemy.GetHitRegion(origin, direction) : HitRegion.Torso;
+                    bool headshot = region == HitRegion.Head;
+                    float dmg = _stats.Damage * (enemy != null ? enemy.DamageMultiplier(region) : 1f);
+                    if (enemy != null) enemy.TakeHit(dmg, region, hit.point, direction);
+                    else damageable.TakeDamage(dmg);
+                    bool killed = !wasDead && health != null && health.IsDead;
+                    bool flesh = !(damageable is TestDummy);
+
+                    var reaction = hit.collider.GetComponentInParent<HitReaction>();
+                    reaction?.React(direction, killed, region);
+                    _feedback?.OnHit(hit.point, hit.normal, direction, flesh, !wasDead, killed, headshot);
+                    Debug.Log($"[WeaponController] Vurdu: {hit.collider.name} - {dmg} hasar{(enemy != null ? $" ({region})" : "")}{(killed ? " (oldu)" : "")}");
                 }
                 else
                 {
+                    if (hit.rigidbody != null && !hit.rigidbody.isKinematic)
+                        hit.rigidbody.AddForceAtPosition(direction * impactForce, hit.point, ForceMode.Impulse);
+                    _feedback?.OnHit(hit.point, hit.normal, direction, false, false, false);
                     Debug.Log($"[WeaponController] Isabet ama hasar alamaz: {hit.collider.name}");
                 }
             }
