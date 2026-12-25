@@ -23,6 +23,7 @@ namespace Project.Gameplay.Enemies
         public void Enter()
         {
             _enemy.Agent.isStopped = false;
+            _enemy.SetMoveMode(EnemyController.MoveMode.Alert);
             _investigateTimer = _enemy.InvestigateDuration;
             _travelTimer = MaxTravelTime;
             _hasArrived = false;

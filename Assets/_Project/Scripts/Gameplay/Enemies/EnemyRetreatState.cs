@@ -24,6 +24,7 @@ namespace Project.Gameplay.Enemies
         public void Enter()
         {
             _enemy.Agent.isStopped = false;
+            _enemy.SetMoveMode(EnemyController.MoveMode.Patrol);
             _timer = 0f;
             _checkTimer = 0f;
             PickRetreatDestination();

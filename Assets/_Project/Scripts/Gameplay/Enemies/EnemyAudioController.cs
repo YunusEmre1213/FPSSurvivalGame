@@ -155,6 +155,78 @@ namespace Project.Gameplay.Enemies
             PlayRandomClip(actionAudioSource, deathClips, deathVolume);
         }
 
+        // ------------------------------------------------------------------ vurulma / tehdit sesleri
+        // Ayri ses dosyasi yok: olum ve saldiri seslerinin kisa, perdesi degistirilmis parcalari kullanilir.
+
+        private AudioSource _voiceSource;
+        private Coroutine _voiceCut;
+        private float _nextHurtTime;
+        private float _nextAlertHowlTime;
+
+        private AudioSource Voice()
+        {
+            if (_voiceSource != null) return _voiceSource;
+            _voiceSource = gameObject.AddComponent<AudioSource>();
+            _voiceSource.playOnAwake = false;
+            _voiceSource.spatialBlend = 1f;
+            _voiceSource.rolloffMode = AudioRolloffMode.Linear;
+            _voiceSource.minDistance = 3f;
+            _voiceSource.maxDistance = 45f;
+            if (actionAudioSource != null) _voiceSource.outputAudioMixerGroup = actionAudioSource.outputAudioMixerGroup;
+            return _voiceSource;
+        }
+
+        /// <summary>Vurulunca kisa aci sesi (tiz, kesik).</summary>
+        public void PlayHurtSound()
+        {
+            if (Time.time < _nextHurtTime) return;
+            _nextHurtTime = Time.time + 0.45f;
+            var clips = deathClips != null && deathClips.Length > 0 ? deathClips : attackClips;
+            PlayVoice(clips, Random.Range(1.25f, 1.45f), deathVolume * 0.8f, 0.32f);
+        }
+
+        /// <summary>Sicrama oncesi alcak hirlama.</summary>
+        public void PlayGrowl()
+        {
+            PlayVoice(attackClips, Random.Range(0.72f, 0.82f), attackVolume, 0.5f);
+        }
+
+        /// <summary>Vurulan dusmanin cevreyi uyaran ulumasi (sik tekrarlanmaz).</summary>
+        public void PlayAlertHowl()
+        {
+            if (Time.time < _nextAlertHowlTime) return;
+            _nextAlertHowlTime = Time.time + 12f;
+            TriggerHowl(isTest: false);
+        }
+
+        private void PlayVoice(AudioClip[] clips, float pitch, float volume, float maxLength)
+        {
+            if (clips == null || clips.Length == 0) return;
+            var src = Voice();
+            if (_voiceCut != null) StopCoroutine(_voiceCut);
+            src.Stop();
+            src.clip = clips[Random.Range(0, clips.Length)];
+            src.pitch = pitch;
+            src.volume = volume;
+            src.Play();
+            _voiceCut = StartCoroutine(CutVoice(src, maxLength, volume));
+        }
+
+        private IEnumerator CutVoice(AudioSource src, float length, float volume)
+        {
+            float t = 0f;
+            while (t < length)
+            {
+                t += Time.deltaTime;
+                // Son %30'da sesi kis: kesik ama tiklamayan bir bitis.
+                float k = t / length;
+                src.volume = k < 0.7f ? volume : volume * (1f - (k - 0.7f) / 0.3f);
+                yield return null;
+            }
+            src.Stop();
+            _voiceCut = null;
+        }
+
         private IEnumerator HowlLoop()
         {
             while (true)

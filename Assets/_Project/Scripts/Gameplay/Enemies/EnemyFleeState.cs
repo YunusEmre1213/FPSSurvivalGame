@@ -6,7 +6,6 @@ namespace Project.Gameplay.Enemies
     public class EnemyFleeState : IEnemyState
     {
         private readonly EnemyController _enemy;
-        private float _originalSpeed;
 
         public EnemyFleeState(EnemyController enemy)
         {
@@ -16,8 +15,7 @@ namespace Project.Gameplay.Enemies
         public void Enter()
         {
             _enemy.Agent.isStopped = false;
-            _originalSpeed = _enemy.Agent.speed;
-            _enemy.Agent.speed = _originalSpeed * _enemy.FleeSpeedMultiplier;
+            _enemy.SetMoveMode(EnemyController.MoveMode.Flee);
             SetFleeDestination();
         }
 
@@ -38,7 +36,7 @@ namespace Project.Gameplay.Enemies
 
         public void Exit()
         {
-            _enemy.Agent.speed = _originalSpeed;
+            _enemy.SetMoveMode(EnemyController.MoveMode.Patrol);
         }
 
         private void SetFleeDestination()
