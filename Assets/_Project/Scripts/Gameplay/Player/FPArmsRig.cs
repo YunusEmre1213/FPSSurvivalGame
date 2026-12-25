@@ -11,9 +11,18 @@ namespace Project.Gameplay.Player
     [DefaultExecutionOrder(-50)]
     public class FPArmsRig : MonoBehaviour
     {
+        [Header("Kol dolgu isigi")]
+        [Tooltip("Karanlikta eller kapkara bir leke gibi gorunmesin diye kameraya bagli, cok kisa menzilli zayif isik. Menzil kisa oldugu icin zemini/cevreyi aydinlatmaz.")]
+        [SerializeField] private bool fillLight = true;
+        [SerializeField] private float fillIntensity = 0.35f;
+        [SerializeField] private float fillRange = 0.85f;
+        [SerializeField] private Color fillColor = new Color(0.86f, 0.84f, 0.8f);
+        [SerializeField] private Vector3 fillOffset = new Vector3(-0.12f, 0.12f, 0.05f);
+
         private void Awake()
         {
             Align();
+            if (fillLight && transform.parent != null) BuildFillLight();
             foreach (var r in GetComponentsInChildren<Renderer>(true))
             {
                 r.shadowCastingMode = ShadowCastingMode.Off;
@@ -28,6 +37,19 @@ namespace Project.Gameplay.Player
             if (_p == null) return;
             transform.localRotation = _rot;
             transform.localPosition = _pos;
+        }
+
+        private void BuildFillLight()
+        {
+            var go = new GameObject("FP_FillLight");
+            go.transform.SetParent(transform.parent, false);
+            go.transform.localPosition = fillOffset;
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.intensity = fillIntensity;
+            l.range = fillRange;
+            l.color = fillColor;
+            l.shadows = LightShadows.None;
         }
 
         private Transform _p;
