@@ -71,6 +71,50 @@ namespace Project.Gameplay.Player
         private Vector2 _smoothedLookDelta;
         private Vector2 _lookDeltaSmoothRef;
 
+        // Gorsel geri tepme: atista kamera yukari/yana tekmelenir, sonra yay gibi geri doner.
+        // Nisan (_pitch) bozulmaz; tekme sadece ustune eklenen gecici bir ofsettir.
+        private Vector2 _recoilOffset;   // x = pitch (derece, negatif = yukari), y = yaw
+        private Vector2 _recoilVelocity;
+        private const float RecoilStiffness = 260f;
+        private const float RecoilDamping = 24f;
+
+        // Sarsinti: azalan rastgele titreme (vurulma, yakin patlama).
+        private float _shakeAmplitude;
+        private float _shakeTimer;
+        private float _shakeDuration;
+        private float _shakeSeed;
+
+        // Vurulunca kisa sendeleme: hareket hizi bir an duser.
+        private float _hitSlowTimer;
+        private float _hitSlowFactor = 1f;
+        private const float HitSlowDuration = 0.45f;
+
+        /// <summary>Kamera sarsintisi (derece cinsinden genlik).</summary>
+        public void AddShake(float amplitude, float duration)
+        {
+            if (amplitude >= _shakeAmplitude * Mathf.Clamp01(_shakeTimer / Mathf.Max(0.01f, _shakeDuration)))
+            {
+                _shakeAmplitude = amplitude;
+                _shakeDuration = duration;
+                _shakeTimer = duration;
+                _shakeSeed = Random.value * 100f;
+            }
+        }
+
+        /// <summary>Vurulma sendelemesi: hiz bu carpanla baslayip normale doner.</summary>
+        public void ApplyHitSlow(float factor)
+        {
+            _hitSlowFactor = Mathf.Min(_hitSlowFactor, factor);
+            _hitSlowTimer = HitSlowDuration;
+        }
+
+        /// <summary>Atis aninda kameraya tekme ver. pitchUp derece cinsinden (pozitif = yukari).</summary>
+        public void AddRecoil(float pitchUp, float yaw)
+        {
+            // Konuma degil hiza eklemek, tekmeyi tek karelik sicrama yerine kisa ve sert bir hareket yapar.
+            _recoilVelocity += new Vector2(-pitchUp, yaw) * 38f;
+        }
+
         private void Awake()
         {
             _characterController = GetComponent<CharacterController>();
@@ -110,7 +154,23 @@ namespace Project.Gameplay.Player
             transform.Rotate(Vector3.up, _smoothedLookDelta.x * effectiveLookSpeed);
 
             _pitch = Mathf.Clamp(_pitch - _smoothedLookDelta.y * effectiveLookSpeed, minPitch, maxPitch);
-            cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+
+            // Yay-sonumleyici: ofset hizla tepe noktasina cikar, sonra sifira yerlesir.
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            _recoilVelocity += (-_recoilOffset * RecoilStiffness - _recoilVelocity * RecoilDamping) * dt;
+            _recoilOffset += _recoilVelocity * dt;
+
+            Vector3 shake = Vector3.zero;
+            if (_shakeTimer > 0f)
+            {
+                _shakeTimer -= Time.deltaTime;
+                float a = _shakeAmplitude * Mathf.Clamp01(_shakeTimer / _shakeDuration);
+                float t = Time.time * 28f + _shakeSeed;
+                shake = new Vector3((Mathf.PerlinNoise(t, 0.3f) - 0.5f) * 2f, (Mathf.PerlinNoise(0.7f, t) - 0.5f) * 2f, (Mathf.PerlinNoise(t, t * 0.5f) - 0.5f) * 1.2f) * a;
+            }
+
+            float pitch = Mathf.Clamp(_pitch + _recoilOffset.x + shake.x, minPitch, maxPitch);
+            cameraPivot.localRotation = Quaternion.Euler(pitch, _recoilOffset.y + shake.y, shake.z);
         }
 
         private void HandleMove()
@@ -138,6 +198,14 @@ namespace Project.Gameplay.Player
             if (BucketController.IsCarryingFullBucket)
             {
                 currentSpeed *= fullBucketSpeedMultiplier;
+            }
+
+            if (_hitSlowTimer > 0f)
+            {
+                _hitSlowTimer -= Time.deltaTime;
+                float k = 1f - Mathf.Clamp01(_hitSlowTimer / HitSlowDuration);
+                currentSpeed *= Mathf.Lerp(_hitSlowFactor, 1f, k * k);
+                if (_hitSlowTimer <= 0f) _hitSlowFactor = 1f;
             }
 
             var targetVelocity = targetDirection * currentSpeed;
