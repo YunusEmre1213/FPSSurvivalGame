@@ -6,7 +6,7 @@ using Project.Core;
 namespace Project.Gameplay.Enemies
 {
     [RequireComponent(typeof(NavMeshAgent))]
-    public class EnemyController : MonoBehaviour, IDamageable
+    public class EnemyController : MonoBehaviour, IDamageable, IHealthState
     {
         [Header("Referanslar")]
         [Tooltip("Sahnedeki oyuncu Transform'u. Bos birakilirsa 'Player' tag'i ile bulunur.")]
@@ -62,6 +62,55 @@ namespace Project.Gameplay.Enemies
         [Tooltip("Geri cekilme bu sureyi asarsa, gorus disinda oldugu ilk anda kaybolur.")]
         [SerializeField] private float retreatMaxDuration = 45f;
 
+        [Header("Hareket hizlari")]
+        [Tooltip("Oyuncuyu kovalarken hiz (m/s). Devriye hizi NavMeshAgent'taki Speed degeridir.")]
+        [SerializeField] private float chaseSpeed = 5.5f;
+        [Tooltip("Ses/uyari arastirirken devriye hizinin kac kati.")]
+        [SerializeField] private float alertSpeedMultiplier = 1.5f;
+        [Tooltip("Can yarinin altina dusunce topallama: can sifira yaklastikca hiz bu orana kadar duser.")]
+        [Range(0.3f, 1f)]
+        [SerializeField] private float woundedMinSpeedFactor = 0.7f;
+
+        [Header("Sicrama saldirisi")]
+        [SerializeField] private bool canLunge = true;
+        [SerializeField] private float lungeMinRange = 3f;
+        [SerializeField] private float lungeMaxRange = 5.5f;
+        [Tooltip("Sicramadan onceki hazirlik (comelme + hirlama). Oyuncunun kacma penceresi.")]
+        [SerializeField] private float lungeWindup = 0.4f;
+        [SerializeField] private float lungeDuration = 0.35f;
+        [Tooltip("Sicramadan sonra toparlanma suresi - bu arada savunmasizdir.")]
+        [SerializeField] private float lungeRecover = 0.6f;
+        [SerializeField] private float lungeCooldown = 3.5f;
+        [SerializeField] private float lungeDamageMultiplier = 1.3f;
+
+        [Header("Vurulma")]
+        [Tooltip("Kafa isabetinde hasar carpani.")]
+        [SerializeField] private float headshotMultiplier = 2.5f;
+        [Tooltip("Kafa isabet alaninin yaricapi (metre, olcekle carpilir).")]
+        [SerializeField] private float headRadius = 0.17f;
+        [Tooltip("Iki sersemleme (durma + geri itilme) arasindaki en kisa sure. Her kursun durdurmasin diye.")]
+        [SerializeField] private float staggerCooldown = 0.7f;
+        [Tooltip("Acikken sadece kafa vurusu sersemletir; diger isabetlerde sadece sarsilir (Elit).")]
+        [SerializeField] private bool staggerOnlyOnHeadshot = false;
+
+        [Header("Boyut")]
+        [Tooltip("Gorsel modelin olcegi. Ayaklar yerde kalir; carpisma kapsulu ve kafa alani da buna gore buyur.")]
+        [SerializeField] private float modelScale = 1f;
+
+        [Header("Bolgesel isabet")]
+        [Tooltip("Kol/bacak isabetinde hasar carpani.")]
+        [SerializeField] private float limbDamageMultiplier = 0.75f;
+        [Tooltip("Bacaktan vurulunca topallama suresi ve hiz carpani.")]
+        [SerializeField] private float legLimpDuration = 2.5f;
+        [Range(0.2f, 1f)]
+        [SerializeField] private float legLimpFactor = 0.55f;
+        [Tooltip("Olum aninda cesede uygulanan kursun itisi.")]
+        [SerializeField] private float ragdollImpulse = 110f;
+
+        [Header("Surü taktigi")]
+        [Tooltip("Saldiri sirasi bos degilse oyuncunun etrafinda bu yaricapta dolasip yandan/arkadan firsat kollar.")]
+        [SerializeField] private float flankRadius = 4.5f;
+
         [Header("Olum")]
         [Tooltip("Oldukten sonra yerde ne kadar sure bekleyip (loot toplama, ceset gorme sansi icin) kaybolacagi (saniye).")]
         [SerializeField] private float corpseLingerDuration = 4f;
@@ -83,6 +132,17 @@ namespace Project.Gameplay.Enemies
         public float RetreatDespawnDistance => retreatDespawnDistance;
         public float RetreatMaxDuration => retreatMaxDuration;
         public Vector3 SpawnPosition { get; private set; }
+        public float LungeMinRange => lungeMinRange;
+        public float LungeMaxRange => lungeMaxRange;
+        public float LungeWindup => lungeWindup;
+        public float LungeDuration => lungeDuration;
+        public float LungeRecover => lungeRecover;
+        public float LungeDamageMultiplier => lungeDamageMultiplier;
+        public bool CanLungeNow => canLunge && Time.time >= _nextLungeTime;
+        public float FlankRadius => flankRadius;
+        public float HeadshotMultiplier => headshotMultiplier;
+        public bool IsLunging { get; set; }
+        public float HealthFraction => _maxHealth > 0f ? Mathf.Clamp01(health / _maxHealth) : 1f;
         public float RoamRadius => _leashRadius > 0f ? _leashRadius * 0.6f : roamRadius;
         public int RoamEveryPatrolPoints => roamEveryPatrolPoints;
 
@@ -132,6 +192,22 @@ namespace Project.Gameplay.Enemies
         private bool _needsInitialState = true;
         private bool _navMeshWarningLogged;
         private Coroutine _deathRoutine;
+        private HitReaction _hitReaction;
+        private Transform _head;
+        private float _patrolSpeed;
+        private MoveMode _moveMode = MoveMode.Patrol;
+        private float _nextLungeTime;
+        private bool _alertedOthers;
+        private float _bloodTrailDistance;
+        private Vector3 _lastTrailPos;
+        private EnemyRagdoll _ragdoll;
+        private Transform[] _regionBones;
+        private float _limpUntil;
+        private bool _limping;
+        private Vector3 _lastHitPoint, _lastHitDir = Vector3.forward;
+        private HitRegion _lastHitRegion;
+
+        public enum MoveMode { Patrol, Alert, Chase, Flee }
 
         private void OnEnable()
         {
@@ -141,6 +217,7 @@ namespace Project.Gameplay.Enemies
 
         private void OnDisable()
         {
+            EnemyAttackTokens.Release(this);
             EventBus.Unsubscribe<EnemyAlertEvent>(OnEnemyAlert);
             EventBus.Unsubscribe<NoiseEvent>(OnNoiseHeard);
         }
@@ -150,6 +227,18 @@ namespace Project.Gameplay.Enemies
             Agent = GetComponent<NavMeshAgent>();
             _audioController = GetComponent<EnemyAudioController>();
             _collider = GetComponent<Collider>();
+            ApplyModelScale();   // HitReaction modelin olceklenmis yerini kaydetsin diye once
+            _hitReaction = GetComponent<HitReaction>();
+            if (_hitReaction == null) _hitReaction = gameObject.AddComponent<HitReaction>();
+            _hitReaction.Configure(staggerCooldown, staggerOnlyOnHeadshot);
+            _head = FindHead(transform);
+            _regionBones = new[] { FindBone("Hips"), FindBone("Neck"), FindBone("LeftUpperArm"), FindBone("LeftHand"),
+                                   FindBone("RightUpperArm"), FindBone("RightHand"), FindBone("LeftUpperLeg"), FindBone("LeftFoot"),
+                                   FindBone("RightUpperLeg"), FindBone("RightFoot") };
+            _ragdoll = GetComponent<EnemyRagdoll>();
+            if (_ragdoll == null) _ragdoll = gameObject.AddComponent<EnemyRagdoll>();
+            _ragdoll.SetScale(modelScale);
+            _patrolSpeed = Agent.speed;
             SpawnPosition = transform.position;
             _stateMachine = new EnemyStateMachine();
             _maxHealth = health;
@@ -212,8 +301,15 @@ namespace Project.Gameplay.Enemies
             _leashRadius = 0f;
             health = _maxHealth;
             _isDead = false;
+            _alertedOthers = false;
+            _nextLungeTime = 0f;
+            IsLunging = false;
+            EnemyAttackTokens.Release(this);
 
             if (_collider != null) _collider.enabled = true;
+            _ragdoll?.Deactivate();
+            _limpUntil = 0f; _limping = false;
+            _lastHitPoint = Vector3.zero; _lastHitRegion = HitRegion.Torso;
 
             if (Agent != null)
             {
@@ -225,6 +321,7 @@ namespace Project.Gameplay.Enemies
             _stateMachine.Clear();
             if (Agent != null) Agent.updateRotation = true;
             _needsInitialState = true;
+            SetMoveMode(MoveMode.Patrol);
         }
 
         public void ApplyDifficultyScale(float multiplier)
@@ -268,6 +365,186 @@ namespace Project.Gameplay.Enemies
             }
 
             _stateMachine.Update();
+            UpdateBloodTrail();
+
+            if (_limping && Time.time >= _limpUntil) { _limping = false; ApplySpeed(); }
+        }
+
+        // ------------------------------------------------------------------ boyut
+
+        private void ApplyModelScale()
+        {
+            if (Mathf.Approximately(modelScale, 1f)) return;
+            var animator = GetComponentInChildren<Animator>();
+            if (animator == null || animator.transform == transform) return;
+            Transform model = animator.transform;
+            float baseOffset = Agent != null ? Agent.baseOffset : 0f;
+            // Yerdeki nokta (kokun altinda) etrafinda olcekle: ayaklar zeminde kalir.
+            Vector3 ground = new Vector3(0f, -baseOffset, 0f);
+            model.localPosition = ground + (model.localPosition - ground) * modelScale;
+            model.localScale *= modelScale;
+
+            if (_collider is CapsuleCollider cap)
+            {
+                float bottom = cap.center.y - cap.height * 0.5f;
+                cap.height *= modelScale;
+                cap.radius *= Mathf.Min(modelScale, 1.2f);
+                cap.center = new Vector3(cap.center.x, bottom + cap.height * 0.5f, cap.center.z);
+            }
+            if (Agent != null) Agent.height *= modelScale;
+            attackRange *= Mathf.Sqrt(modelScale);
+            headRadius *= modelScale;
+        }
+
+        private Transform FindBone(string name) => FindDeep(transform, name);
+
+        private static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            foreach (Transform c in t) { var r = FindDeep(c, name); if (r != null) return r; }
+            return null;
+        }
+
+        // ------------------------------------------------------------------ bolgesel isabet
+
+        /// <summary>Kursun isini hangi bolgeye denk geliyor: once kafa, sonra en yakin kemik parcasi.</summary>
+        public HitRegion GetHitRegion(Vector3 rayOrigin, Vector3 rayDir)
+        {
+            if (IsHeadshot(rayOrigin, rayDir)) return HitRegion.Head;
+            if (_regionBones == null || _regionBones[0] == null || _regionBones[1] == null) return HitRegion.Torso;
+
+            HitRegion best = HitRegion.Torso;
+            float bestD = RaySegmentDistance(rayOrigin, rayDir, _regionBones[0].position, _regionBones[1].position) - 0.12f * modelScale;   // govde kalin
+            void Check(int a, int b, HitRegion r)
+            {
+                if (_regionBones[a] == null || _regionBones[b] == null) return;
+                float d = RaySegmentDistance(rayOrigin, rayDir, _regionBones[a].position, _regionBones[b].position);
+                if (d < bestD) { bestD = d; best = r; }
+            }
+            Check(2, 3, HitRegion.LeftArm); Check(4, 5, HitRegion.RightArm);
+            Check(6, 7, HitRegion.LeftLeg); Check(8, 9, HitRegion.RightLeg);
+            return best;
+        }
+
+        private static float RaySegmentDistance(Vector3 o, Vector3 d, Vector3 a, Vector3 b)
+        {
+            // Parca uzerinde ornekleyerek: kisa ve guvenilir.
+            float best = float.MaxValue;
+            for (int i = 0; i <= 8; i++)
+            {
+                Vector3 p = Vector3.Lerp(a, b, i / 8f);
+                Vector3 to = p - o;
+                float along = Mathf.Max(0f, Vector3.Dot(to, d));
+                best = Mathf.Min(best, (to - d * along).magnitude);
+            }
+            return best;
+        }
+
+        public float DamageMultiplier(HitRegion region)
+        {
+            switch (region)
+            {
+                case HitRegion.Head: return headshotMultiplier;
+                case HitRegion.Torso: return 1f;
+                default: return limbDamageMultiplier;
+            }
+        }
+
+        /// <summary>Silahtan gelen isabet: bolgeyi ve yonu hatirlar (olumde ceset bu yone savrulur), sonra hasar verir.</summary>
+        public void TakeHit(float amount, HitRegion region, Vector3 point, Vector3 direction)
+        {
+            _lastHitPoint = point; _lastHitDir = direction; _lastHitRegion = region;
+            if (!_isDead && (region == HitRegion.LeftLeg || region == HitRegion.RightLeg))
+            {
+                _limpUntil = Time.time + legLimpDuration;
+                _limping = true;
+            }
+            TakeDamage(amount);
+        }
+
+        /// <summary>Yerdeki cesede sikilan kursun.</summary>
+        public void PushCorpse(Vector3 point, Vector3 direction)
+        {
+            if (_ragdoll != null && _ragdoll.IsActive) _ragdoll.Push(point, direction, ragdollImpulse * 0.35f);
+        }
+
+        public bool HasActiveRagdoll => _ragdoll != null && _ragdoll.IsActive;
+
+        // ------------------------------------------------------------------ hiz
+
+        public void SetMoveMode(MoveMode mode)
+        {
+            _moveMode = mode;
+            ApplySpeed();
+        }
+
+        private void ApplySpeed()
+        {
+            if (Agent == null) return;
+            float baseSpeed;
+            switch (_moveMode)
+            {
+                case MoveMode.Chase: baseSpeed = chaseSpeed; break;
+                case MoveMode.Alert: baseSpeed = _patrolSpeed * alertSpeedMultiplier; break;
+                case MoveMode.Flee: baseSpeed = Mathf.Max(_patrolSpeed * fleeSpeedMultiplier, chaseSpeed * 0.9f); break;
+                default: baseSpeed = _patrolSpeed; break;
+            }
+            Agent.speed = baseSpeed * WoundSpeedFactor();
+        }
+
+        private float WoundSpeedFactor()
+        {
+            float f = HealthFraction;
+            float wound = f >= 0.5f ? 1f : Mathf.Lerp(woundedMinSpeedFactor, 1f, f / 0.5f);
+            return _limping ? wound * legLimpFactor : wound;
+        }
+
+        // ------------------------------------------------------------------ kafa
+
+        private static Transform FindHead(Transform root)
+        {
+            Transform best = null; int bestDepth = int.MaxValue;
+            Search(root, 0, ref best, ref bestDepth);
+            return best;
+        }
+
+        private static void Search(Transform t, int depth, ref Transform best, ref int bestDepth)
+        {
+            string n = t.name.ToLowerInvariant();
+            if (n.Contains("head") && !n.Contains("end") && !n.Contains("top") && depth < bestDepth)
+            {
+                best = t; bestDepth = depth;
+            }
+            foreach (Transform c in t) Search(c, depth + 1, ref best, ref bestDepth);
+        }
+
+        /// <summary>Kursun isini kafa alanindan geciyor mu (isin ile kafa merkezi arasi en kisa mesafe).</summary>
+        public bool IsHeadshot(Vector3 rayOrigin, Vector3 rayDir)
+        {
+            Vector3 center; float radius = headRadius * transform.lossyScale.y;
+            if (_head != null) center = _head.position + Vector3.up * radius * 0.35f;
+            else
+            {
+                // Kafa kemigi bulunamadiysa: govde capsulunun ust ucu.
+                float h = _collider is CapsuleCollider cap ? cap.height * transform.lossyScale.y : 1.8f;
+                center = transform.position + Vector3.up * (h - radius * 1.2f);
+            }
+            Vector3 toC = center - rayOrigin;
+            float along = Vector3.Dot(toC, rayDir);
+            if (along < 0f) return false;
+            return (toC - rayDir * along).sqrMagnitude <= radius * radius;
+        }
+
+        // ------------------------------------------------------------------ kan izi
+
+        private void UpdateBloodTrail()
+        {
+            if (HealthFraction >= 0.5f) return;
+            _bloodTrailDistance += Vector3.Distance(transform.position, _lastTrailPos);
+            _lastTrailPos = transform.position;
+            if (_bloodTrailDistance < 1.4f) return;
+            _bloodTrailDistance = 0f;
+            BloodDecals.SpawnDrop(transform.position + Random.insideUnitSphere * 0.25f);
         }
 
         // ------------------------------------------------------------------ algilama
@@ -289,6 +566,13 @@ namespace Project.Gameplay.Enemies
             float angle = Vector3.Angle(transform.forward, toPlayer.normalized);
             if (angle > fieldOfViewAngle * 0.5f) return false;
 
+            return HasLineOfSight();
+        }
+
+        /// <summary>Gorus konisine bakmadan sadece arada engel var mi. Kovalayan dusman yonunu kaybetmesin diye.</summary>
+        public bool HasLineOfSight()
+        {
+            if (player == null) return false;
             Vector3 eyePosition = transform.position + Vector3.up * eyeHeight;
             Vector3 targetPosition = player.position + Vector3.up * 0.9f;
 
@@ -339,18 +623,37 @@ namespace Project.Gameplay.Enemies
             OnAttackWindupStarted?.Invoke();
         }
 
-        public void DealDamageToPlayer()
+        public void DealDamageToPlayer() => DealDamageToPlayer(1f);
+
+        public void DealDamageToPlayer(float multiplier)
         {
             OnAttackTriggered?.Invoke();
-            var damageable = player != null ? player.GetComponent<IDamageable>() : null;
-            damageable?.TakeDamage(damage);
+            if (player == null) return;
+            var ph = player.GetComponent<Project.Gameplay.Player.PlayerHealth>();
+            if (ph != null) { ph.TakeDamageFrom(damage * multiplier, transform.position + Vector3.up); return; }
+            player.GetComponent<IDamageable>()?.TakeDamage(damage * multiplier);
         }
+
+        public void StartLungeCooldown() => _nextLungeTime = Time.time + lungeCooldown;
 
         public void TakeDamage(float amount)
         {
             if (_isDead) return;
 
             health -= amount;
+            ApplySpeed();   // topallama
+
+            if (health > 0f)
+            {
+                _audioController?.PlayHurtSound();
+                if (!_alertedOthers && player != null)
+                {
+                    // Ilk kursunda uluyup cevredekileri oyuncunun yerine cagirir.
+                    _alertedOthers = true;
+                    _audioController?.PlayAlertHowl();
+                    EventBus.Publish(new EnemyAlertEvent(player.position, gameObject));
+                }
+            }
 
             if (health <= 0f)
             {
@@ -363,17 +666,32 @@ namespace Project.Gameplay.Enemies
             {
                 ChangeState(new EnemyFleeState(this));
             }
+            else if (CanReactToStimulus())
+            {
+                // Vurulan dusman (arkadan bile olsa) atesin geldigi yonu bilir: hemen oyuncuya yonelir.
+                ChangeState(new EnemyChaseState(this));
+            }
         }
 
         private void Die()
         {
             if (_isDead) return;
             _isDead = true;
+            IsLunging = false;
+            EnemyAttackTokens.Release(this);
 
             EventBus.Publish(new EnemyDiedEvent(transform.position));
             EventBus.Publish(new EnemyKilledEvent(gameObject.name.Replace("(Clone)", "").Trim(), transform.position));
 
             _audioController?.PlayDeathSound();
+
+            // Insansi iskeletlerde animasyonlu olum yerine fizikli yigilma: kursunun geldigi yone savrulur.
+            bool ragdoll = _ragdoll != null && _ragdoll.IsSupported;
+            if (ragdoll)
+            {
+                if (_lastHitPoint == Vector3.zero) _lastHitPoint = transform.position;
+                _ragdoll.Activate(_lastHitPoint, _lastHitDir, ragdollImpulse * (_lastHitRegion == HitRegion.Head ? 1.2f : 1f), _lastHitRegion);
+            }
 
             if (Agent != null)
             {
@@ -383,15 +701,28 @@ namespace Project.Gameplay.Enemies
 
             if (_collider != null) _collider.enabled = false;
 
-            var animator = GetComponentInChildren<Animator>();
-            if (animator != null) animator.SetTrigger("Death");
+            if (!ragdoll)
+            {
+                var animator = GetComponentInChildren<Animator>();
+                if (animator != null) animator.SetTrigger("Death");
+            }
 
-            _deathRoutine = StartCoroutine(DeathSequence());
+            if (!ragdoll) BloodDecals.SpawnPool(transform.position, 1f);
+            _deathRoutine = StartCoroutine(DeathSequence(ragdoll));
         }
 
-        private IEnumerator DeathSequence()
+        private IEnumerator DeathSequence(bool ragdoll)
         {
-            yield return new WaitForSeconds(corpseLingerDuration);
+            float wait = corpseLingerDuration;
+            if (ragdoll)
+            {
+                // Kan golu ceset yere oturunca govdenin altinda yayilsin.
+                yield return new WaitForSeconds(0.9f);
+                wait -= 0.9f;
+                var chest = FindBone("Chest") ?? FindBone("Hips");
+                BloodDecals.SpawnPool(chest != null ? chest.position : transform.position, 1f);
+            }
+            yield return new WaitForSeconds(Mathf.Max(0f, wait));
             _deathRoutine = null;
             Despawn();
         }

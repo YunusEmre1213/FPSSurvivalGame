@@ -20,6 +20,7 @@ namespace Project.Gameplay.Enemies
         {
             _isWaiting = false;
             _enemy.Agent.isStopped = false;
+            _enemy.SetMoveMode(EnemyController.MoveMode.Patrol);
             PickNewDestination();
         }
 

@@ -19,10 +19,16 @@ namespace Project.Gameplay.Player
         {
             _currentHealth = maxHealth;
             _characterController = GetComponent<CharacterController>();
+            if (GetComponent<PlayerHurtFeedback>() == null) gameObject.AddComponent<PlayerHurtFeedback>();
             EventBus.Publish(new PlayerHealthChangedEvent(_currentHealth, maxHealth));
         }
 
-        public void TakeDamage(float amount)
+        public void TakeDamage(float amount) => ApplyDamage(amount, false, Vector3.zero);
+
+        /// <summary>Kaynagi belli hasar (dusman saldirisi): ekranda saldirinin geldigi yon gosterilir.</summary>
+        public void TakeDamageFrom(float amount, Vector3 sourcePosition) => ApplyDamage(amount, true, sourcePosition);
+
+        private void ApplyDamage(float amount, bool hasSource, Vector3 sourcePosition)
         {
             if (IsDead) return;
 
@@ -30,7 +36,9 @@ namespace Project.Gameplay.Player
             Debug.Log($"[PlayerHealth] Oyuncu {amount} hasar aldi, kalan can: {_currentHealth}/{maxHealth}");
 
             EventBus.Publish(new PlayerHealthChangedEvent(_currentHealth, maxHealth));
-            EventBus.Publish(new PlayerDamagedEvent(amount, _currentHealth));
+            EventBus.Publish(hasSource
+                ? new PlayerDamagedEvent(amount, _currentHealth, sourcePosition)
+                : new PlayerDamagedEvent(amount, _currentHealth));
 
             if (_currentHealth <= 0f)
             {

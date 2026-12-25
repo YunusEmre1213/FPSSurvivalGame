@@ -6,7 +6,7 @@ using Project.Core;
 namespace Project.Gameplay.Animals
 {
     [RequireComponent(typeof(NavMeshAgent))]
-    public class AnimalController : MonoBehaviour, IDamageable
+    public class AnimalController : MonoBehaviour, IDamageable, IHealthState
     {
         [Header("Referanslar")]
         [SerializeField] private Transform player;
@@ -54,15 +54,25 @@ namespace Project.Gameplay.Animals
         private float _currentVert;
         private float _currentState;
 
+        public bool IsDead => _isDead;
+
         private void Awake()
         {
             Agent = GetComponent<NavMeshAgent>();
+            if (GetComponent<HitReaction>() == null) gameObject.AddComponent<HitReaction>();
             SpawnPosition = transform.position;
             _stateMachine = new AnimalStateMachine();
 
             if (animator == null)
             {
                 animator = GetComponent<Animator>();
+            }
+
+            // Iskelet animasyonu modeli sinir kutusunun disina tasiyabiliyor; kutu guncellenmezse
+            // hayvan gorus alanindayken bile kamera tarafindan gizlenip yeniden beliriyor.
+            foreach (var smr in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                smr.updateWhenOffscreen = true;
             }
 
             if (player == null)

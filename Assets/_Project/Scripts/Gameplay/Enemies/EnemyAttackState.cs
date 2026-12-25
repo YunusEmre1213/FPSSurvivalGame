@@ -75,6 +75,7 @@ namespace Project.Gameplay.Enemies
 
         public void Exit()
         {
+            EnemyAttackTokens.Release(_enemy);
             _enemy.Agent.isStopped = false;
             _enemy.Agent.updateRotation = true;
         }

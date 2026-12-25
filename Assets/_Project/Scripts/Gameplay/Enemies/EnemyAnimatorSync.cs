@@ -48,7 +48,7 @@ namespace Project.Gameplay.Enemies
         private void HandleAttackTriggered()
         {
             // Hazirligi olan dusmanlarda (Elit) animasyon windup basinda zaten baslatildi.
-            if (_controller.AttackWindupTime > 0f) return;
+            if (_controller.AttackWindupTime > 0f || _controller.IsLunging) return;
             if (animator != null) animator.SetTrigger(attackTrigger);
         }
 

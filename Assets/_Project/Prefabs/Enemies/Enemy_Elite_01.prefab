@@ -106,8 +106,8 @@ MonoBehaviour:
   patrolWaitTime: 2
   roamRadius: 35
   roamEveryPatrolPoints: 3
-  health: 100
-  damage: 15
+  health: 220
+  damage: 30
   attackCooldown: 2
   attackWindupTime: 1
   fleeHealthThreshold: 0
@@ -115,7 +115,28 @@ MonoBehaviour:
   fleeSpeedMultiplier: 1.4
   retreatDespawnDistance: 30
   retreatMaxDuration: 45
-  corpseLingerDuration: 4
+  corpseLingerDuration: 15
+  modelScale: 1.3
+  limbDamageMultiplier: 0.75
+  legLimpDuration: 2.5
+  legLimpFactor: 0.55
+  ragdollImpulse: 140
+  chaseSpeed: 4.5
+  alertSpeedMultiplier: 1.3
+  woundedMinSpeedFactor: 0.85
+  canLunge: 0
+  lungeMinRange: 3
+  lungeMaxRange: 5.5
+  lungeWindup: 0.5
+  lungeDuration: 0.4
+  lungeRecover: 0.8
+  lungeCooldown: 5
+  lungeDamageMultiplier: 1.2
+  headshotMultiplier: 2.5
+  headRadius: 0.2
+  staggerCooldown: 1.5
+  staggerOnlyOnHeadshot: 1
+  flankRadius: 5
 --- !u!114 &5501157656963514470
 MonoBehaviour:
   m_ObjectHideFlags: 0
