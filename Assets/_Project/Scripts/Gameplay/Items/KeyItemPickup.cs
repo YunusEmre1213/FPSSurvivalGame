@@ -23,14 +23,20 @@ namespace Project.Gameplay.Items
             _input = ActiveInput.Provider;
         }
 
+        private void OnDisable() => PickupFocus.Exit(this);
+
         private void OnTriggerEnter(Collider other)
         {
-            if (other.CompareTag("Player")) _playerInRange = true;
+            if (!other.CompareTag("Player")) return;
+            _playerInRange = true;
+            PickupFocus.Enter(this);
         }
 
         private void OnTriggerExit(Collider other)
         {
-            if (other.CompareTag("Player")) _playerInRange = false;
+            if (!other.CompareTag("Player")) return;
+            _playerInRange = false;
+            PickupFocus.Exit(this);
         }
 
         private void Update()

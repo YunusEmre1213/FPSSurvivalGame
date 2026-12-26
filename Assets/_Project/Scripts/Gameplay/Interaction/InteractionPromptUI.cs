@@ -25,6 +25,8 @@ namespace Project.UI
 
         public void Show(GameObject owner, string text)
         {
+            // F once yerdeki esyayi alir; yazi da onu gostersin (yanindaki ates/not yazisi ustune binmesin).
+            if (Project.Gameplay.Interaction.PickupFocus.Any && owner.GetComponent<Project.Gameplay.Items.WorldPickup>() == null) return;
             _currentOwner = owner;
             if (promptText != null) promptText.text = text;
             if (promptRoot != null) promptRoot.SetActive(true);

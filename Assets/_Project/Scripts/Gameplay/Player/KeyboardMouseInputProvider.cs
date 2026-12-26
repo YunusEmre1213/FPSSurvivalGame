@@ -19,9 +19,15 @@ namespace Project.Gameplay.Player
 
         public bool FirePressedThisFrame => !UIInputLock.IsLocked && Input.GetMouseButtonDown(0);
 
-        public bool PickupPressedThisFrame => !UIInputLock.IsLocked && Input.GetKeyDown(KeyCode.E);
+        public bool AimHeld => !UIInputLock.IsLocked && Input.GetMouseButton(1);
 
-        public bool InteractPressedThisFrame => !UIInputLock.IsLocked && Input.GetKeyDown(KeyCode.F);
+        public bool LeanLeftHeld => !UIInputLock.IsLocked && Input.GetKey(KeyCode.Q);
+        public bool LeanRightHeld => !UIInputLock.IsLocked && Input.GetKey(KeyCode.E);
+
+        public bool PickupPressedThisFrame => !UIInputLock.IsLocked && Input.GetKeyDown(KeyCode.F);
+
+        // Yerdeki esya once gelir: dolabin yanindaki mermiyi alirken ayni basista dolap acilmasin.
+        public bool InteractPressedThisFrame => !UIInputLock.IsLocked && !Project.Gameplay.Interaction.PickupFocus.Any && Input.GetKeyDown(KeyCode.F);
 
         public bool PausePressedThisFrame => Input.GetKeyDown(KeyCode.Escape);
 
@@ -34,6 +40,10 @@ namespace Project.Gameplay.Player
         public bool SprintHeld => !UIInputLock.IsLocked && Input.GetKey(KeyCode.LeftShift);
 
         public bool JumpPressedThisFrame => !UIInputLock.IsLocked && Input.GetKeyDown(KeyCode.Space);
+
+        public bool CrouchHeld => !UIInputLock.IsLocked && Input.GetKey(KeyCode.LeftControl);
+
+        public bool CrouchTogglePressedThisFrame => !UIInputLock.IsLocked && Input.GetKeyDown(KeyCode.C);
 
         public bool EquipWeaponPressedThisFrame => !UIInputLock.IsLocked && Input.GetKeyDown(KeyCode.Alpha1);
 

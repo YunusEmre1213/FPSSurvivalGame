@@ -17,12 +17,14 @@ namespace Project.Gameplay.Items
         private IInputProvider _input;
         private bool _playerInRange;
 
-        public string InteractionPrompt => $"{item.itemName} {amount}x (E TOPLA)";
+        public string InteractionPrompt => $"{item.itemName} {amount}x (F TOPLA)";
 
         private void Start()
         {
             _input = ActiveInput.Provider;
         }
+
+        private void OnDisable() => PickupFocus.Exit(this);
 
         private void OnTriggerEnter(Collider other)
         {
@@ -30,6 +32,7 @@ namespace Project.Gameplay.Items
             if (other.CompareTag("Player"))
             {
                 _playerInRange = true;
+                PickupFocus.Enter(this);
             }
         }
 
@@ -38,6 +41,7 @@ namespace Project.Gameplay.Items
             if (other.CompareTag("Player"))
             {
                 _playerInRange = false;
+                PickupFocus.Exit(this);
                 InteractionPromptUI.Instance?.Hide(gameObject);
             }
         }
@@ -77,6 +81,7 @@ namespace Project.Gameplay.Items
             else
             {
                 amount = leftover;
+                PickupFocus.Exit(this);   // canta dolu: F yanindaki dolabi/atesi kilitlemesin
             }
         }
     }
