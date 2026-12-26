@@ -69,6 +69,9 @@ namespace Project.Gameplay.Player
 
         private void OnDamaged(PlayerDamagedEvent evt)
         {
+            // Aclik/susuzluk her karede azar azar can goturur: bu bir vurulma degil, sadece dusuk canda kalp atisi duyulur.
+            if (!evt.HasSource && evt.Amount < 1f) { CheckHeartbeat(evt); return; }
+
             float severity = Mathf.Clamp01(evt.Amount / 30f);   // 30 hasar = tam siddet
 
             _flashAlpha = Mathf.Max(_flashAlpha * Mathf.Clamp01(_flashTimer / flashDuration), Mathf.Lerp(0.25f, flashMaxAlpha, severity));
@@ -88,7 +91,11 @@ namespace Project.Gameplay.Player
 
             EnsureMuffle();
             if (_muffle != null) _muffleTimer = MuffleDuration;
+            CheckHeartbeat(evt);
+        }
 
+        private void CheckHeartbeat(PlayerDamagedEvent evt)
+        {
             float frac = _maxHealthGuess > 0f ? evt.ResultingHealth / _maxHealthGuess : 1f;
             if (evt.ResultingHealth > 0f && frac <= heartbeatHealthFraction)
             {
