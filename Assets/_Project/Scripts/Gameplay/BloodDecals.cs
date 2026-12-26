@@ -5,7 +5,7 @@ namespace Project.Gameplay
 {
     /// <summary>
     /// Yere dusen kan lekeleri: olen dusmanin altinda gollenme, yarali dusmanin arkasinda damla izi.
-    /// Zemine yatirilmis yumusak kenarli kucuk dortgenler; en fazla MaxDecals tane tutulur, eskiler solup silinir.
+    /// Zeminin sekline oturan yumusak kenarli kucuk aglar; en fazla MaxDecals tane tutulur, eskiler solup silinir.
     /// </summary>
     public static class BloodDecals
     {
@@ -14,7 +14,6 @@ namespace Project.Gameplay
         private const float FadeTime = 4f;
 
         private static readonly Queue<GameObject> Live = new Queue<GameObject>();
-        private static Mesh _quad;
         private static Material _poolMat, _dropMat;
 
         public static void SpawnPool(Vector3 position, float scale)
@@ -29,22 +28,19 @@ namespace Project.Gameplay
 
         private static void Spawn(Vector3 position, float size, Material mat, bool grow)
         {
-            if (!Physics.Raycast(position + Vector3.up * 0.6f, Vector3.down, out var hit, 2.5f, ~0, QueryTriggerInteraction.Ignore))
-                return;
+            if (!Ground(position + Vector3.up * 0.6f, 2.8f, float.NaN, out var hit)) return;
             // Sadece zemine benzer yuzeylere (duvara yapismasin).
             if (hit.normal.y < 0.6f) return;
 
             var go = new GameObject("BloodDecal");
-            go.transform.SetPositionAndRotation(hit.point + hit.normal * 0.012f,
-                Quaternion.LookRotation(Vector3.ProjectOnPlane(Random.onUnitSphere, hit.normal).normalized + hit.normal * 0.0001f, hit.normal)
-                * Quaternion.Euler(90f, 0f, 0f));
-            go.transform.localScale = Vector3.one * size;
-            go.AddComponent<MeshFilter>().sharedMesh = Quad();
+            go.transform.position = hit.point;
+            Vector2[] uv;
+            go.AddComponent<MeshFilter>().sharedMesh = Conform(hit, size, grow ? 8 : 3, out uv);
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
-            go.AddComponent<Fader>().Init(Lifetime, FadeTime, grow ? 1.2f : 0f, size);
+            go.AddComponent<Fader>().Init(Lifetime, FadeTime, grow ? 1.2f : 0f, uv);
 
             Live.Enqueue(go);
             while (Live.Count > MaxDecals)
@@ -54,17 +50,55 @@ namespace Project.Gameplay
             }
         }
 
-        private static Mesh Quad()
+        private static readonly RaycastHit[] Hits = new RaycastHit[24];
+
+        /// <summary>
+        /// Asagidaki sabit zemini bulur. Ceset, dusman, oyuncu ve yerdeki esyalar sayilmaz: leke onlarin ustunde
+        /// kalip onlar gidince havada asili gorunmesin.
+        /// </summary>
+        /// <param name="near">Verilirse bu yukseklige en yakin yuzey, verilmezse (NaN) en ustteki secilir.</param>
+        private static bool Ground(Vector3 from, float depth, float near, out RaycastHit best)
         {
-            if (_quad != null) return _quad;
-            _quad = new Mesh { name = "BloodQuad" };
-            _quad.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f) };
-            _quad.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
-            // Iki yuzlu: hangi yone donerse donsun gorunsun.
-            _quad.triangles = new[] { 0, 2, 1, 0, 3, 2, 0, 1, 2, 0, 2, 3 };
-            _quad.RecalculateNormals();
-            _quad.RecalculateBounds();
-            return _quad;
+            best = default;
+            float score = float.MaxValue;
+            int n = Physics.RaycastNonAlloc(from, Vector3.down, Hits, depth, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var h = Hits[i];
+                if (h.collider.attachedRigidbody != null || h.collider is CharacterController || h.collider.GetComponentInParent<IDamageable>() != null) continue;
+                float s = float.IsNaN(near) ? h.distance : Mathf.Abs(h.point.y - near);
+                if (s < score) { score = s; best = h; }
+            }
+            return score < float.MaxValue;
+        }
+
+        /// <summary>Zeminin sekline oturan kucuk ag: her kosesi ayri ayri yere indirilir, bosluga tasan kisim gorunmez.</summary>
+        private static Mesh Conform(RaycastHit center, float size, int cells, out Vector2[] uv)
+        {
+            int w = cells + 1;
+            var v = new Vector3[w * w]; uv = new Vector2[w * w]; var c = new Color[w * w]; var t = new int[cells * cells * 6];
+            float spin = Random.value * Mathf.PI * 2f, cos = Mathf.Cos(spin), sin = Mathf.Sin(spin);
+            Vector3 n = center.normal;
+            for (int y = 0, k = 0; y < w; y++)
+            for (int x = 0; x < w; x++, k++)
+            {
+                uv[k] = new Vector2(x / (float)cells, y / (float)cells);
+                float a = (uv[k].x - 0.5f) * size, b = (uv[k].y - 0.5f) * size;
+                float dx = a * cos - b * sin, dz = a * sin + b * cos;
+                float plane = -(n.x * dx + n.z * dz) / n.y;   // merkezdeki egimin devami
+                bool ok = Ground(center.point + new Vector3(dx, plane + 0.4f, dz), 0.8f, center.point.y + plane, out var h) && h.normal.y > 0.5f;
+                v[k] = ok ? h.point - center.point + h.normal * 0.015f : new Vector3(dx, plane, dz);
+                c[k] = ok ? Color.white : new Color(1f, 1f, 1f, 0f);
+            }
+            for (int y = 0, k = 0; y < cells; y++)
+            for (int x = 0; x < cells; x++)
+            {
+                int i = y * w + x;
+                t[k++] = i; t[k++] = i + w; t[k++] = i + 1; t[k++] = i + 1; t[k++] = i + w; t[k++] = i + w + 1;
+            }
+            var m = new Mesh { name = "BloodDecal", vertices = v, uv = uv, colors = c, triangles = t };
+            m.RecalculateBounds();
+            return m;
         }
 
         private static Material PoolMaterial()
@@ -106,6 +140,7 @@ namespace Project.Gameplay
                     edge += lobeAmp[i] * Mathf.Exp(-d * d * 18f);
                 }
                 float alpha = Mathf.Clamp01((edge - r) / 0.06f);
+                if (x == 0 || y == 0 || x == size - 1 || y == size - 1) alpha = 0f;   // buyurken kenar pikseli uzamasin
                 byte shade = (byte)(200 + 55 * Mathf.Clamp01(r / edge));   // kenar biraz acik: islak kenar hissi
                 px[y * size + x] = new Color32(shade, shade, shade, (byte)(alpha * 255f));
             }
@@ -116,27 +151,44 @@ namespace Project.Gameplay
 
         private class Fader : MonoBehaviour
         {
-            private float _age, _life, _fade, _growTime, _size;
+            private float _age, _life, _fade, _growTime;
+            private Mesh _mesh;
+            private Vector2[] _uv, _scaled;
             private MeshRenderer _mr;
             private MaterialPropertyBlock _mpb;
             private Color _base;
 
-            public void Init(float life, float fade, float growTime, float size)
+            public void Init(float life, float fade, float growTime, Vector2[] uv)
             {
-                _life = life; _fade = fade; _growTime = growTime; _size = size;
+                _life = life; _fade = fade; _growTime = growTime; _uv = uv; _scaled = new Vector2[uv.Length];
+                _mesh = GetComponent<MeshFilter>().sharedMesh;
                 _mr = GetComponent<MeshRenderer>();
                 _mpb = new MaterialPropertyBlock();
                 _base = _mr.sharedMaterial.color;
-                if (_growTime > 0f) transform.localScale = Vector3.one * (_size * 0.3f);
+                if (_growTime > 0f) Grow(0.3f);
+            }
+
+            // Ag yere oturdugu icin olceklenmez; doku ortadan disari dogru buyur.
+            private void Grow(float k)
+            {
+                Vector2 half = new Vector2(0.5f, 0.5f);
+                for (int i = 0; i < _uv.Length; i++) _scaled[i] = half + (_uv[i] - half) / k;
+                _mesh.uv = _scaled;
+            }
+
+            private void OnDestroy()
+            {
+                if (_mesh != null) Destroy(_mesh);
             }
 
             private void Update()
             {
                 _age += Time.deltaTime;
-                if (_growTime > 0f && _age < _growTime)
+                if (_growTime > 0f)
                 {
-                    float k = _age / _growTime;
-                    transform.localScale = Vector3.one * (_size * Mathf.Lerp(0.3f, 1f, 1f - (1f - k) * (1f - k)));
+                    float k = Mathf.Clamp01(_age / _growTime);
+                    if (k >= 1f) _growTime = 0f;
+                    Grow(Mathf.Lerp(0.3f, 1f, 1f - (1f - k) * (1f - k)));
                 }
                 float left = _life - _age;
                 if (left < _fade)
