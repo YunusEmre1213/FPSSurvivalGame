@@ -56,9 +56,6 @@ namespace Project.Gameplay.Weapons
         private AudioSource _uiAudio;
         private AudioClip _hitTick, _killSound, _fleshImpact, _surfaceImpact, _headshotTick, _fireBoom, _fireTail;
         private AudioSource _fireAudio;
-        private Camera _fovCamera;
-        private float _baseFov = -1f;
-        private float _fovOffset;
 
         private ParticleSystem _bloodDrops, _bloodMist, _dust, _debris;
 
@@ -92,11 +89,8 @@ namespace Project.Gameplay.Weapons
                 if (_fireBoom != null) _fireAudio.PlayOneShot(_fireBoom, fireBoomVolume);
                 if (_fireTail != null) _fireAudio.PlayOneShot(_fireTail, fireTailVolume);
             }
-            if (cam != null)
-            {
-                if (_fovCamera != cam) { _fovCamera = cam; _baseFov = cam.fieldOfView; }
-                _fovOffset = -fovPunch;
-            }
+            // Gorus acisini kosu da degistirdigi icin tek sahibi hareket kontrolcusu.
+            if (cam != null) cam.GetComponentInParent<Project.Gameplay.Player.FirstPersonController>()?.PunchFov(fovPunch, fovRecoverSpeed);
             if (_muzzleLight == null || muzzle == null) return;
             _muzzleLight.transform.position = muzzle.position + muzzle.forward * 0.08f;
             _muzzleLight.enabled = true;
@@ -168,13 +162,6 @@ namespace Project.Gameplay.Weapons
                 var c = _markerColor; c.a *= Mathf.Clamp01(alpha);
                 foreach (var l in _markerLines) l.color = c;
                 if (_markerTimer <= 0f) _markerRoot.gameObject.SetActive(false);
-            }
-
-            if (_fovCamera != null && _baseFov > 0f && Mathf.Abs(_fovOffset) > 0.001f)
-            {
-                _fovOffset = Mathf.Lerp(_fovOffset, 0f, 1f - Mathf.Exp(-fovRecoverSpeed * Time.deltaTime));
-                if (Mathf.Abs(_fovOffset) < 0.01f) _fovOffset = 0f;
-                _fovCamera.fieldOfView = _baseFov + _fovOffset;
             }
 
             if (_muzzleLightTimer > 0f)

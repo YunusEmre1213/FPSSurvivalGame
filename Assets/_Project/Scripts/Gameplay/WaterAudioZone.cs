@@ -3,6 +3,8 @@ using UnityEngine;
 public class WaterAudioZone : MonoBehaviour
 {
     public static bool IsPlayerInWater { get; private set; }
+    /// <summary>Su yuzeyinin oyuncunun ayagindan yuksekligi (metre); suda degilse 0.</summary>
+    public static float WaterDepth { get; private set; }
 
     [Header("Oyuncu ve Su Katmaný")]
     public Transform player;
@@ -53,10 +55,12 @@ public class WaterAudioZone : MonoBehaviour
 
     private bool CheckIsInWater()
     {
+        WaterDepth = 0f;
         Vector3 origin = player.position + Vector3.up * raycastHeight;
 
         if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, maxRaycastDistance, waterLayerMask))
         {
+            WaterDepth = Mathf.Max(0f, hit.point.y - player.position.y);
             return player.position.y <= hit.point.y + submergeOffset;
         }
 

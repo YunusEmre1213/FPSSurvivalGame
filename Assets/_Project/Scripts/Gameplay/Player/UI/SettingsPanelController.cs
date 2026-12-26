@@ -10,6 +10,7 @@ namespace Project.UI
         private const string VolumePrefKey = "MasterVolume";
         private const string QualityPrefKey = "GraphicsQuality";
         private const string SensitivityPrefKey = "MouseSensitivity";
+        private const string CameraMotionPrefKey = "CameraMotion";
 
         [Header("Panel")]
         [SerializeField] private GameObject panelRoot;
@@ -40,6 +41,15 @@ namespace Project.UI
         private int _qualityIndex;
         private int _sensitivityIndex;
 
+        // Kamera hareketi: yurume salinimi, yatis, inis cokmesi ve kosu gorus acisi. Mide bulantisi icin kapatilabilir.
+        private static readonly float[] CameraMotionSteps = { 0f, 0.5f, 1f };
+        private static readonly string[] CameraMotionNames = { "KAPALI", "AZ", "TAM" };
+        private int _cameraMotionIndex = 2;
+        private TMP_Text _cameraMotionText;
+
+        /// <summary>0 = kapali, 1 = tam. FirstPersonController kamera efektlerini bununla carpar.</summary>
+        public static float CameraMotion { get; private set; } = 1f;
+
         public static float MouseSensitivity { get; private set; } = 1f;
 
    
@@ -52,6 +62,8 @@ namespace Project.UI
             sensitivityButton.onClick.AddListener(OnSensitivityButtonPressed);
             toggleFpsButton.onClick.AddListener(OnToggleFpsPressed);
             closeButton.onClick.AddListener(Close);
+
+            BuildCameraMotionButton();
 
             panelRoot.SetActive(false);
 
@@ -73,6 +85,46 @@ namespace Project.UI
             float savedSensitivity = PlayerPrefs.GetFloat(SensitivityPrefKey, 1f);
             _sensitivityIndex = ClosestIndex(SensitivitySteps, savedSensitivity);
             ApplySensitivity();
+
+            _cameraMotionIndex = ClosestIndex(CameraMotionSteps, PlayerPrefs.GetFloat(CameraMotionPrefKey, 1f));
+            ApplyCameraMotion();
+        }
+
+        /// <summary>Hassasiyet dugmesinin kopyasindan yapilir; iki sahnede de elle dugme eklemek gerekmez.</summary>
+        private void BuildCameraMotionButton()
+        {
+            var go = Instantiate(sensitivityButton.gameObject, sensitivityButton.transform.parent);
+            go.name = "CameraMotionButton";
+            go.transform.SetSiblingIndex(sensitivityButton.transform.GetSiblingIndex() + 1);
+            _cameraMotionText = go.GetComponentInChildren<TMP_Text>(true);
+            if (_cameraMotionText != null)
+            {
+                // Uzun yazi dugmeye sigsin.
+                _cameraMotionText.fontSizeMax = _cameraMotionText.fontSize;
+                _cameraMotionText.fontSizeMin = 7f;
+                _cameraMotionText.enableAutoSizing = true;
+            }
+            var button = go.GetComponent<Button>();
+            button.onClick = new Button.ButtonClickedEvent();
+            button.onClick.AddListener(OnCameraMotionPressed);
+        }
+
+        private void OnCameraMotionPressed()
+        {
+            _cameraMotionIndex = (_cameraMotionIndex + 1) % CameraMotionSteps.Length;
+            ApplyCameraMotion();
+            RefreshCameraMotionLabel();
+        }
+
+        private void ApplyCameraMotion()
+        {
+            CameraMotion = CameraMotionSteps[_cameraMotionIndex];
+            PlayerPrefs.SetFloat(CameraMotionPrefKey, CameraMotion);
+        }
+
+        private void RefreshCameraMotionLabel()
+        {
+            if (_cameraMotionText != null) _cameraMotionText.text = $"SALLANTI: {CameraMotionNames[_cameraMotionIndex]}";
         }
 
         private static int ClosestIndex(float[] steps, float value)
@@ -160,6 +212,7 @@ namespace Project.UI
             RefreshQualityLabel();
             RefreshVolumeLabel();
             RefreshSensitivityLabel();
+            RefreshCameraMotionLabel();
             RefreshFpsLabel();
         }
 
