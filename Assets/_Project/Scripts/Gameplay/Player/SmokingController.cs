@@ -66,6 +66,7 @@ namespace Project.Gameplay.Player
         private Transform _leftSocket, _rightSocket;
 
         private bool _active;
+        public bool IsSmoking => _active;
         private bool _stopRequested;
         private float _burn;           // 0..1
         private float _glow;           // kor parlakligi hedefi
@@ -201,6 +202,7 @@ namespace Project.Gameplay.Player
             var held = HeldItemAnimator.Active;
 
             if (unequipDelay > 0f) yield return new WaitForSeconds(unequipDelay + 0.05f);
+            else yield return null;   // FPArmsRig elleri gercek boyuta getirsin, uzunluklar dogru olculsun
 
             SpawnCigarette();
             SpawnLighter();

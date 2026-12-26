@@ -11,6 +11,10 @@ namespace Project.Gameplay.Player
     [DefaultExecutionOrder(-50)]
     public class FPArmsRig : MonoBehaviour
     {
+        [Header("Duvara girmeme")]
+        [Tooltip("Kollar ve silah kameraya dogru bu oranda kuculup yaklasir. Ekranda ayni gorunur ama oyuncunun carpisma sinirinin icinde kalir; duvara, kayaya giremez.")]
+        [Range(0.2f, 1f)] [SerializeField] private float nearScale = 0.3f;
+
         [Header("Kol dolgu isigi")]
         [Tooltip("Karanlikta eller kapkara bir leke gibi gorunmesin diye kameraya bagli, cok kisa menzilli zayif isik. Menzil kisa oldugu icin zemini/cevreyi aydinlatmaz.")]
         [SerializeField] private bool fillLight = true;
@@ -22,6 +26,10 @@ namespace Project.Gameplay.Player
         private void Awake()
         {
             Align();
+            _active = this;
+            _smoking = GetComponent<SmokingController>();
+            _motion = GetComponent<ViewmodelMotion>();
+            if (_motion == null) _motion = gameObject.AddComponent<ViewmodelMotion>();
             if (fillLight && transform.parent != null) BuildFillLight();
             foreach (var r in GetComponentsInChildren<Renderer>(true))
             {
@@ -35,8 +43,29 @@ namespace Project.Gameplay.Player
         private void LateUpdate()
         {
             if (_p == null) return;
-            transform.localRotation = _rot;
-            transform.localPosition = _pos;
+            Vector3 pos = _pos;
+            Quaternion rot = _rot;
+            _motion?.Apply(ref pos, ref rot);
+            transform.localRotation = rot;
+            // Kamera merkezli olcekleme ekrandaki goruntuyu degistirmez. Sigaranin dumani ve isiklari
+            // gercek boyuta gore ayarli, o sirada olcek 1 kalir.
+            _scale = _smoking != null && _smoking.IsSmoking ? 1f : nearScale;
+            transform.localPosition = pos * _scale;
+            transform.localScale = Vector3.one * _scale;
+            if (_fill != null)
+            {
+                _fill.transform.localPosition = fillOffset * _scale;
+                _fill.range = fillRange * _scale;
+                _fill.intensity = fillIntensity * _scale * _scale;   // isik uzakligin karesiyle azalir
+            }
+        }
+
+        /// <summary>Eldeki bir noktanin, eller gercek boyutta olsaydi duracagi yer (yere dusen sarjor gibi seyler icin).</summary>
+        public static Vector3 TrueScalePoint(Vector3 point)
+        {
+            if (_active == null || _active.transform.parent == null || !_active.isActiveAndEnabled) return point;
+            Vector3 cam = _active.transform.parent.position;
+            return cam + (point - cam) / _active._scale;
         }
 
         private void BuildFillLight()
@@ -50,8 +79,14 @@ namespace Project.Gameplay.Player
             l.range = fillRange;
             l.color = fillColor;
             l.shadows = LightShadows.None;
+            _fill = l;
         }
 
+        private static FPArmsRig _active;
+        private ViewmodelMotion _motion;
+        private SmokingController _smoking;
+        private Light _fill;
+        private float _scale = 1f;
         private Transform _p;
         private Quaternion _rot;
         private Vector3 _pos;

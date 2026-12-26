@@ -112,6 +112,12 @@ namespace Project.Gameplay.Weapons
         private bool _isEquipped = true;
         private HitFeedback _feedback;
         private FirstPersonController _look;
+        private ViewmodelMotion _viewmodel;
+        private float _reloadBusy;
+        private const float ReloadBusyTime = 1.8f;   // Pistol_Reload klibinin suresi
+
+        /// <summary>Nisan aliniyor mu (silah elde, sag tik basili, sarjor degismiyor).</summary>
+        public bool IsAiming { get; private set; }
 
         private void Awake()
         {
@@ -152,7 +158,8 @@ namespace Project.Gameplay.Weapons
         {
             if (_input == null) return;
 
-            if (_isEquipped)
+            UpdateAim();
+            if (_isEquipped && !HandsOnObstacle)
             {
                 if (_input.ReloadPressedThisFrame)
                 {
@@ -171,6 +178,17 @@ namespace Project.Gameplay.Weapons
             UpdateReloadTilt();
             ApplyWeaponTransform();
         }
+        /// <summary>Engelden atlarken eller mesgul: ates, sarjor ve nisan yok.</summary>
+        private bool HandsOnObstacle => _look != null && _look.IsVaulting;
+
+        private void UpdateAim()
+        {
+            _reloadBusy -= Time.deltaTime;
+            IsAiming = _isEquipped && _input.AimHeld && _reloadBusy <= 0f && !HandsOnObstacle;
+            if (_look != null) _look.Aiming = IsAiming;
+            HeldItemAnimator.Active?.SetAim(IsAiming);
+        }
+
         public void SetEquipped(bool equipped)
         {
             _isEquipped = equipped;
@@ -280,6 +298,8 @@ namespace Project.Gameplay.Weapons
             EventBus.Publish(new AmmoChangedEvent(_currentMagazineAmmo, _stats.AmmoCapacity));
             PlaySound(reloadSound);
             PlayReloadAnimation();
+            _reloadBusy = ReloadBusyTime;
+            UpdateAim();   // sarjor klibi nisan pozundan degil, normal pozdan baslar
             HeldItemAnimator.Active?.Reload();
             DropMagazine();
             _reloadTimer = reloadTiltDuration;
@@ -303,6 +323,8 @@ namespace Project.Gameplay.Weapons
             PlayFireAnimation();
             handPoseController?.TriggerFire();
             HeldItemAnimator.Active?.Fire();
+            if (_viewmodel == null && HeldItemAnimator.Active != null) _viewmodel = HeldItemAnimator.Active.GetComponent<ViewmodelMotion>();
+            _viewmodel?.OnFire(IsAiming);
             SpawnMuzzleFlash();
             _feedback?.OnFire(_muzzlePoint, fireCamera);
             _look?.AddRecoil(cameraKickPitch * Random.Range(0.85f, 1.15f), Random.Range(-cameraKickYaw, cameraKickYaw));
@@ -348,7 +370,10 @@ namespace Project.Gameplay.Weapons
                 }
                 else
                 {
-                    if (hit.rigidbody != null && !hit.rigidbody.isKinematic)
+                    // Yerdeki konserve/su/mermi kutusu kursunla savrulur.
+                    if (hit.rigidbody != null && hit.rigidbody.TryGetComponent<Project.Gameplay.Items.PickupPhysics>(out var loose))
+                        loose.Shoot(hit.point, direction, impactForce);
+                    else if (hit.rigidbody != null && !hit.rigidbody.isKinematic)
                         hit.rigidbody.AddForceAtPosition(direction * impactForce, hit.point, ForceMode.Impulse);
                     _feedback?.OnHit(hit.point, hit.normal, direction, false, false, false);
                     Debug.Log($"[WeaponController] Isabet ama hasar alamaz: {hit.collider.name}");
@@ -464,7 +489,7 @@ namespace Project.Gameplay.Weapons
         {
             if (magazineDropPrefab == null || _magazinePoint == null) return;
 
-            var magazineInstance = Instantiate(magazineDropPrefab, _magazinePoint.position, _magazinePoint.rotation);
+            var magazineInstance = Instantiate(magazineDropPrefab, FPArmsRig.TrueScalePoint(_magazinePoint.position), _magazinePoint.rotation);
 
             var rb = magazineInstance.GetComponent<Rigidbody>();
             if (rb == null)

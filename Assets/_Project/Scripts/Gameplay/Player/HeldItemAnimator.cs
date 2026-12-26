@@ -26,14 +26,22 @@ namespace Project.Gameplay.Player
         private static readonly int ReloadParam = Animator.StringToHash("ItemReload");
         private static readonly int SwingParam = Animator.StringToHash("ItemSwing");
         private static readonly int UnequipParam = Animator.StringToHash("ItemUnequip");
+        private static readonly int AimParam = Animator.StringToHash("Aim");
         private static readonly int SpeedParam = Animator.StringToHash("Speed");
 
+        private static readonly int CycleParam = Animator.StringToHash("Cycle");
+
+        private FirstPersonController _player;
+        private SmokingController _smoking;
+        private float _cycle, _lastPhase;
         private Animator _animator;
         private Item _current = Item.None;
         private bool _paramsChecked;
         private bool _hasParams;
 
         public Item Current => _current;
+        /// <summary>Kol dongusu 0..1; tabancayla kosarken 0 = sag kol onde, 0.5 = sol kol onde.</summary>
+        public float Cycle => _cycle;
         public float UnequipDuration => unequipDuration;
         public Animator Animator => _animator;
 
@@ -56,6 +64,8 @@ namespace Project.Gameplay.Player
             _animator = GetComponent<Animator>();
             _animator.applyRootMotion = false;
             _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            _player = GetComponentInParent<FirstPersonController>();
+            _smoking = GetComponent<SmokingController>();
             Active = this;
         }
 
@@ -83,7 +93,29 @@ namespace Project.Gameplay.Player
             if (speedSource != null && HasParams())
             {
                 _animator.SetFloat(SpeedParam, speedSource.GetFloat(SpeedParam), speedDamping, Time.deltaTime);
+                UpdateCycle(Time.deltaTime);
             }
+        }
+
+        /// <summary>
+        /// Dur/yuru/kos kliplerinin zamani adimlardan gelir: ayak yere bastigi an kol salinimin ucundadir.
+        /// Dururken klip kendi hizinda (nefes) akar.
+        /// </summary>
+        private void UpdateCycle(float dt)
+        {
+            if (_player == null) return;
+            float phase = _player.StepPhase;
+            if (_player.IsGrounded && _player.HorizontalSpeed > 0.3f)
+            {
+                _cycle += Mathf.Repeat(phase - _lastPhase, 2f) * 0.5f;
+                // Yuruyuse baslarken aradaki farki ziplamadan, kisa yoldan kapat.
+                float error = Mathf.Repeat(phase * 0.5f - _cycle + 0.5f, 1f) - 0.5f;
+                _cycle += error * (1f - Mathf.Exp(-7f * dt));
+            }
+            else _cycle += dt / (_smoking != null && _smoking.IsSmoking ? 3f : 2f);   // durma klibi 2 sn, sigarali olan 3 sn
+            _lastPhase = phase;
+            _cycle = Mathf.Repeat(_cycle, 1f);
+            _animator.SetFloat(CycleParam, _cycle);
         }
 
         public void SetItem(Item item)
@@ -97,9 +129,20 @@ namespace Project.Gameplay.Player
             if (HasParams()) _animator.SetTrigger(UnequipParam);
         }
 
+        private bool _aiming;
+
+        /// <summary>Tabanca nisan pozu.</summary>
+        public void SetAim(bool aiming)
+        {
+            if (aiming == _aiming || !HasParams()) return;
+            _aiming = aiming;
+            _animator.SetBool(AimParam, aiming);
+        }
+
         public void Fire()
         {
-            if (HasParams()) _animator.SetTrigger(FireParam);
+            // Nisan pozunda ates klibi yok: tetik beklemede kalip nisandan cikinca oynardi. Tepmeyi ViewmodelMotion verir.
+            if (HasParams() && !_aiming) _animator.SetTrigger(FireParam);
         }
 
         public void Reload()
