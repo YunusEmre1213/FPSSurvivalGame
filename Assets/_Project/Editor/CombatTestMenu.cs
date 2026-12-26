@@ -128,6 +128,53 @@ public static class CombatTestMenu
         Debug.Log("[SavasTest] ceset goruntusu yazildi");
     }
 
+    [MenuItem("Bozulma/Test/7 Egilme Testi (otomatik)")]
+    private static void CrouchTest()
+    {
+        if (!Application.isPlaying) { Debug.LogWarning("[EgilmeTest] Oyun modunda calistir."); return; }
+        Application.runInBackground = true;
+        var fpc = Object.FindAnyObjectByType<Project.Gameplay.Player.FirstPersonController>();
+        if (fpc != null) fpc.StartCoroutine(CrouchRoutine(fpc));
+    }
+
+    internal static System.Collections.IEnumerator CrouchRoutine(Project.Gameplay.Player.FirstPersonController fpc)
+    {
+        var cc = fpc.GetComponent<CharacterController>();
+        void Log(string step) => Debug.Log($"[EgilmeTest] {step}: egik={fpc.IsCrouching} boy={cc.height:F2} merkez={cc.center.y:F2} ayakY={fpc.transform.position.y:F3} kameraY={Camera.main.transform.position.y - fpc.transform.position.y:F2} yerde={cc.isGrounded}");
+        GameObject Box(Vector3 pos, Vector3 size, Quaternion rot)
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            g.name = "EgilmeTestKutusu"; g.transform.SetPositionAndRotation(pos, rot); g.transform.localScale = size;
+            Physics.SyncTransforms();
+            return g;
+        }
+
+        Log("1 ayakta");
+        fpc.ToggleCrouch(); yield return new WaitForSeconds(0.6f); Log("2 egildi");
+
+        var roof = Box(fpc.transform.position + Vector3.up * 1.45f, new Vector3(2f, 0.2f, 2f), Quaternion.identity);
+        fpc.ToggleCrouch(); yield return new WaitForSeconds(0.6f); Log("3 tavan altinda kalkmaya calisti (egik kalmali)");
+        Object.Destroy(roof); yield return new WaitForSeconds(0.6f); Log("4 tavan kalkti (ayakta olmali)");
+
+        // Kurdun gozu zaten alcak; siper farki insansi dusmanda olculur.
+        var e = Nearest(out var player);
+        foreach (var c in Object.FindObjectsByType<EnemyController>(FindObjectsSortMode.None))
+            if (c.isActiveAndEnabled && !c.IsDead && c.name.Contains("Oncu")) { e = c; break; }
+        if (e == null) { Debug.Log("[EgilmeTest] dusman yok, gorus denenmedi"); yield break; }
+        Vector3 fwd = fpc.transform.forward;
+        Vector3 pos = player.position + fwd * 7f;
+        if (UnityEngine.AI.NavMesh.SamplePosition(pos, out var hit, 4f, UnityEngine.AI.NavMesh.AllAreas)) pos = hit.position;
+        e.Agent.Warp(pos); e.enabled = false; e.Agent.isStopped = true;   // yerinde dursun, sadece gorusu olc
+        yield return null;
+        Debug.Log($"[EgilmeTest] 5 {e.name} acikta: ayakta goruyor={e.HasLineOfSight()}");
+        var wall = Box(player.position + fwd * 1.5f + Vector3.up * 0.55f, new Vector3(4f, 1.1f, 0.2f), fpc.transform.rotation);
+        Debug.Log($"[EgilmeTest] 6 1,1 m siper arkasinda ayakta: goruyor={e.HasLineOfSight()}");
+        fpc.ToggleCrouch(); yield return new WaitForSeconds(0.6f);
+        Debug.Log($"[EgilmeTest] 7 ayni siperde egik: goruyor={e.HasLineOfSight()}");
+        Object.Destroy(wall); fpc.ToggleCrouch(); e.enabled = true; e.Agent.isStopped = false;
+        yield return new WaitForSeconds(0.6f); Log("8 bitti");
+    }
+
     private static string HeadName(EnemyController e)
     {
         var f = typeof(EnemyController).GetField("_head", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
