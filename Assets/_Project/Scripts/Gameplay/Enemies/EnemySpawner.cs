@@ -241,6 +241,8 @@ namespace Project.Gameplay.Enemies
 
         private void OnNoise(NoiseEvent evt)
         {
+            // Gece avi adimlari takip etmez, yoksa oyuncunun yerini hep bilirdi.
+            if (evt.IsFootstep) return;
             _lastNoisePosition = evt.Position;
             _lastNoiseTime = Time.time;
         }

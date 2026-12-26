@@ -7,11 +7,14 @@ namespace Project.Gameplay.Enemies
     {
         public readonly Vector3 Position;
         public readonly float Radius;
+        /// <summary>Oyuncunun adimi/inisi: kisa menzilli ve surekli. Silah sesi gibi butun bolgeyi ayaga kaldirmaz.</summary>
+        public readonly bool IsFootstep;
 
-        public NoiseEvent(Vector3 position, float radius)
+        public NoiseEvent(Vector3 position, float radius, bool isFootstep = false)
         {
             Position = position;
             Radius = radius;
+            IsFootstep = isFootstep;
         }
     }
 }
