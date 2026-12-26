@@ -61,6 +61,28 @@ public static class FPArmsBuilder
     private const float WalkSpeed = 4.5f, RunSpeed = 8.1f; // FirstPersonController: moveSpeed, moveSpeed * sprint
     private static readonly string[] Items = { null, "Pistol", "Axe", "Flashlight", "Bucket" }; // HeldItemAnimator.Item sirasi
 
+    /// <summary>Dur/yuru/kos agaclarinin zamani "Cycle" parametresinden gelir; HeldItemAnimator onu adimlara baglar.</summary>
+    private static int LinkCycleToSteps(AnimatorController ctrl)
+    {
+        if (ctrl.parameters.All(p => p.name != "Cycle")) ctrl.AddParameter("Cycle", AnimatorControllerParameterType.Float);
+        int n = 0;
+        foreach (var s in ctrl.layers[0].stateMachine.states)
+        {
+            if (!(s.state.motion is BlendTree)) continue;
+            s.state.timeParameter = "Cycle"; s.state.timeParameterActive = true; EditorUtility.SetDirty(s.state); n++;
+        }
+        return n;
+    }
+
+    [MenuItem("Bozulma/FP Kol Salinimini Adimlara Bagla")]
+    public static void LinkCycleMenu()
+    {
+        var ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(OutController);
+        int n = LinkCycleToSteps(ctrl);
+        EditorUtility.SetDirty(ctrl); AssetDatabase.SaveAssets();
+        Debug.Log($"[FPKol] {n} hareket durumu adim dongusune baglandi.");
+    }
+
     [MenuItem("Bozulma/FP Kollari Kur")]
     public static void Build()
     {
@@ -170,6 +192,7 @@ public static class FPArmsBuilder
         {
             Debug.LogWarning("[FPArmsBuilder] FP_Arms.fbx icinde sigara klipleri yok - sigara kurulmadi.");
         }
+        LinkCycleToSteps(ctrl);
         EditorUtility.SetDirty(ctrl);
         AssetDatabase.SaveAssets();
 
