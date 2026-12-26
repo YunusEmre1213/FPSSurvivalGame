@@ -142,6 +142,14 @@ namespace Project.Gameplay.Enemies
         public float FlankRadius => flankRadius;
         public float HeadshotMultiplier => headshotMultiplier;
         public bool IsLunging { get; set; }
+        /// <summary>Engelin ustunden atliyor (konumu EnemyVaultState verir).</summary>
+        public bool IsVaulting { get; set; }
+        public float ChaseSpeed => chaseSpeed;
+        /// <summary>Kok nesnenin zeminden yuksekligi.</summary>
+        public float FeetOffset => Agent.baseOffset * transform.lossyScale.y;
+        public Vector3 Feet => transform.position - Vector3.up * FeetOffset;
+        private EnemyVaultSeeker _vaultSeeker;
+        public EnemyVaultSeeker VaultSeeker => _vaultSeeker ??= new EnemyVaultSeeker(this);
         public float HealthFraction => _maxHealth > 0f ? Mathf.Clamp01(health / _maxHealth) : 1f;
         public float RoamRadius => _leashRadius > 0f ? _leashRadius * 0.6f : roamRadius;
         public int RoamEveryPatrolPoints => roamEveryPatrolPoints;
@@ -201,6 +209,11 @@ namespace Project.Gameplay.Enemies
         private float _bloodTrailDistance;
         private Vector3 _lastTrailPos;
         private EnemyRagdoll _ragdoll;
+        private CharacterController _playerBody;
+        private float _nextFootstepHear;
+        private Project.Gameplay.Player.FirstPersonController _playerLook;
+        private const float LeanSpotRange = 6f;   // koseden uzanan kafa bu mesafeden yakinsa gorulur
+        private const float WallMuffle = 0.6f;   // arada duvar varsa adim bu oranda mesafeden duyulur
         private Transform[] _regionBones;
         private float _limpUntil;
         private bool _limping;
@@ -266,7 +279,7 @@ namespace Project.Gameplay.Enemies
         {
             if (_isDead || _needsInitialState || !IsOnNavMesh) return false;
             var s = _stateMachine.CurrentState;
-            return !(s is EnemyChaseState || s is EnemyAttackState || s is EnemyFleeState || s is EnemyRetreatState);
+            return !(s is EnemyChaseState || s is EnemyAttackState || s is EnemyFleeState || s is EnemyRetreatState || s is EnemyLungeState || s is EnemyVaultState);
         }
 
         private void OnEnemyAlert(EnemyAlertEvent evt)
@@ -283,10 +296,34 @@ namespace Project.Gameplay.Enemies
         {
             if (!CanReactToStimulus()) return;
 
+            if (evt.IsFootstep)
+            {
+                HearFootstep(evt);
+                return;
+            }
+
             if (Vector3.Distance(transform.position, evt.Position) <= evt.Radius)
             {
                 ChangeState(new EnemyInvestigateState(this, evt.Position));
             }
+        }
+
+        /// <summary>Adim sesi: duvar arkasindan zor duyulur, uzaktan gelirse yeri tam kestirilemez.</summary>
+        private void HearFootstep(NoiseEvent evt)
+        {
+            if (Time.time < _nextFootstepHear) return;
+            Vector3 ear = transform.position + Vector3.up * eyeHeight;
+            float distance = Vector3.Distance(transform.position, evt.Position);
+            if (distance > evt.Radius) return;
+            if (distance > evt.Radius * WallMuffle
+                && Physics.Linecast(ear, evt.Position + Vector3.up * 0.3f, out var hit, ~0, QueryTriggerInteraction.Ignore)
+                && !hit.collider.CompareTag("Player")
+                && !hit.collider.transform.IsChildOf(transform)
+                && !(hit.collider is TerrainCollider)) return;
+
+            _nextFootstepHear = Time.time + 1f;
+            Vector2 miss = UnityEngine.Random.insideUnitCircle * (distance * 0.2f);
+            ChangeState(new EnemyInvestigateState(this, evt.Position + new Vector3(miss.x, 0f, miss.y)));
         }
 
         // ------------------------------------------------------------------ yasam dongusu
@@ -319,7 +356,8 @@ namespace Project.Gameplay.Enemies
 
             // Onceki hayattan kalan durumu (saldiri/geri cekilme vb.) temizle; Update'te NavMesh dogrulanip Patrol'a gecilir.
             _stateMachine.Clear();
-            if (Agent != null) Agent.updateRotation = true;
+            IsVaulting = false;
+            if (Agent != null) { Agent.updateRotation = true; Agent.updatePosition = true; }
             _needsInitialState = true;
             SetMoveMode(MoveMode.Patrol);
         }
@@ -570,17 +608,29 @@ namespace Project.Gameplay.Enemies
         }
 
         /// <summary>Gorus konisine bakmadan sadece arada engel var mi. Kovalayan dusman yonunu kaybetmesin diye.</summary>
+        /// <summary>Koseden uzanan kafa: govde gizliyken yalnizca yakindan fark edilir.</summary>
+        private bool SeesLeaningHead(Vector3 eyePosition)
+        {
+            if (_playerLook == null) _playerLook = player.GetComponent<Project.Gameplay.Player.FirstPersonController>();
+            if (_playerLook == null || Mathf.Abs(_playerLook.Lean) < 0.4f) return false;
+            Vector3 head = _playerLook.HeadPosition;
+            if (Vector3.Distance(eyePosition, head) > LeanSpotRange) return false;
+            return !Physics.Linecast(eyePosition, head, out var hit, ~0, QueryTriggerInteraction.Ignore) || hit.collider.CompareTag("Player");
+        }
+
         public bool HasLineOfSight()
         {
             if (player == null) return false;
             Vector3 eyePosition = transform.position + Vector3.up * eyeHeight;
-            Vector3 targetPosition = player.position + Vector3.up * 0.9f;
+            // Oyuncunun govde ortasina bak: egilince boyu kisalir, alcak siperin arkasinda gorunmez.
+            if (_playerBody == null) _playerBody = player.GetComponent<CharacterController>();
+            Vector3 targetPosition = player.position + Vector3.up * (_playerBody != null ? _playerBody.center.y : 0.9f);
 
             if (Physics.Linecast(eyePosition, targetPosition, out var hit, ~0, QueryTriggerInteraction.Ignore))
             {
                 if (!hit.collider.CompareTag("Player"))
                 {
-                    return false;
+                    return SeesLeaningHead(eyePosition);
                 }
             }
 

@@ -63,6 +63,9 @@ namespace Project.Gameplay.Enemies
                 return;
             }
 
+            // Arada cit/alcak duvar varsa ve dolasmak uzunsa ustunden atla.
+            if (_enemy.VaultSeeker.Tick(canSee ? _enemy.Player.position : _lastSeenPosition)) return;
+
             _repathTimer -= Time.deltaTime;
             if (_repathTimer > 0f) return;
             _repathTimer = RepathInterval;

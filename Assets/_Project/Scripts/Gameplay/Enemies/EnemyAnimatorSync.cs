@@ -41,7 +41,8 @@ namespace Project.Gameplay.Enemies
         {
             if (animator == null || _agent == null) return;
 
-            float normalizedSpeed = speedNormalizer > 0f ? _agent.velocity.magnitude / speedNormalizer : 0f;
+            float normalizedSpeed = speedNormalizer > 0f
+                ? (_controller != null && _controller.IsVaulting ? _controller.ChaseSpeed : _agent.velocity.magnitude) / speedNormalizer : 0f;   // atlarken ajan durur, bacaklar durmasin
             animator.SetFloat(speedParam, normalizedSpeed);
         }
 
