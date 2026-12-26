@@ -22,7 +22,9 @@ namespace Project.UI
 
             if (canvasGroup != null)
             {
-                float targetAlpha = playerStamina.IsSprinting ? 1f : 0f;
+                // Dolana kadar gorunur kalsin: ne kadar beklemek gerektigi belli olsun.
+                bool full = playerStamina.CurrentStamina >= playerStamina.MaxStamina - 0.5f;
+                float targetAlpha = playerStamina.IsSprinting || !full ? 1f : 0f;
                 canvasGroup.alpha = Mathf.MoveTowards(canvasGroup.alpha, targetAlpha, fadeSpeed * Time.deltaTime);
             }
         }
